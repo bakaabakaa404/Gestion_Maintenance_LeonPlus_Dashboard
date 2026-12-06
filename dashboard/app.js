@@ -4,8 +4,27 @@
   'use strict';
   const C = window.GMCore;
   const St = window.GMStore;
-  const F = window.GMForms;
-  const DB_KEY = 'gmao-leon-db-v3';
+  const F0 = window.GMForms;
+  const Db = window.GMDb;
+  const DB_KEY = 'gmao-leon-db-v3'; // legacy browser-only storage, read once to migrate into the online database
+  const READONLY_MSG = 'Mode consultation : connectez-vous en tant qu’administrateur pour modifier les données.';
+  // Visitors can open any form to read the details, but fields are locked and nothing can be saved.
+  const F = Object.assign({}, F0, {
+    open(spec) {
+      if (S.admin || spec.public) { F0.open(spec); return; }
+      F0.open(Object.assign({}, spec, { onDelete: null, onSave() { throw new Error(READONLY_MSG); } }));
+      const form = $('formEl');
+      form.querySelectorAll('.modal-body fieldset, .modal-body input, .modal-body select, .modal-body textarea').forEach((el) => (el.disabled = true));
+      form.querySelectorAll('button[type="submit"], [data-act="delete"]').forEach((b) => (b.hidden = true));
+      const cancel = form.querySelector('.modal-foot [data-act="close"]');
+      if (cancel) cancel.textContent = 'Fermer';
+      const a = $('formAlert');
+      a.hidden = false;
+      a.className = 'form-alert notice';
+      a.innerHTML = `${icon('lock')}<div>${esc(READONLY_MSG)}</div>`;
+      paintIcons();
+    },
+  });
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const norm = C.norm;
@@ -14,6 +33,7 @@
     data: null, report: null, source: '', isDemo: false,
     period: 'all', from: null, to: null, client: '', zone: '', model: '',
     charts: [], asTable: new Set(), ui: {}, ctx: null, route: { page: 'apercu', param: null }, savedAt: null, saveFailed: false,
+    admin: false, loadFailed: false, saving: false,
   };
 
   // ---------- formatting ----------
@@ -76,29 +96,99 @@
     update();
   }
 
-  // The whole database lives in this browser (localStorage); Excel export is the backup / exchange format.
+  // The database lives on Supabase: everyone reads it, only the admin writes (enforced server-side by RLS).
   function persist() {
-    try {
-      localStorage.setItem(DB_KEY, JSON.stringify({ v: 1, data: S.data, report: S.report, source: S.source, isDemo: S.isDemo, saved: Date.now() }));
-      S.savedAt = Date.now();
-      S.saveFailed = false;
-    } catch (e) {
-      if (!S.saveFailed) notice('warn', 'Impossible d’enregistrer les données dans ce navigateur (stockage plein ou désactivé). Exportez régulièrement vos données en Excel depuis la page Données et import.');
-      S.saveFailed = true;
-    }
-    renderSource();
+    if (!S.admin || S.loadFailed) return Promise.resolve();
+    S.saving = true;
+    return Db.save(S.data, { report: S.report, source: S.source, isDemo: S.isDemo })
+      .then(() => {
+        S.savedAt = Date.now();
+        if (S.saveFailed) toast('Modifications enregistrées dans la base en ligne.');
+        S.saveFailed = false;
+      })
+      .catch((e) => {
+        if (!S.saveFailed) notice('warn', `Impossible d’enregistrer dans la base en ligne (${e.message || e}). Les modifications restent affichées ici et seront renvoyées à la prochaine modification. Vérifiez votre connexion ou reconnectez-vous.`);
+        S.saveFailed = true;
+      })
+      .finally(() => { S.saving = false; renderSource(); });
   }
-  function restore() {
+
+  function legacyLocal() {
     try {
-      const raw = localStorage.getItem(DB_KEY);
-      if (!raw) return false;
-      const o = JSON.parse(raw);
-      if (!o || !o.data || !Array.isArray(o.data.equipements) || !o.data.params) return false;
-      setData(o.data, o.report || null, o.source || 'Base GMAO', !!o.isDemo, o.saved);
-      return true;
+      const o = JSON.parse(localStorage.getItem(DB_KEY) || 'null');
+      return o && o.data && Array.isArray(o.data.equipements) && o.data.params ? o : null;
+    } catch (e) { return null; }
+  }
+
+  async function restore() {
+    let o;
+    try {
+      o = await Db.load();
     } catch (e) {
-      return false;
+      S.loadFailed = true;
+      notice('warn', `Impossible de charger la base en ligne (${e.message || e}). Les données de démonstration sont affichées et aucune modification ne sera enregistrée. Rechargez la page pour réessayer.`);
+      setData(C.demoData(), null, 'Base GMAO', true);
+      return;
     }
+    if (o && o.data && Array.isArray(o.data.equipements) && o.data.params) {
+      setData(o.data, o.report || null, o.source || 'Base GMAO', !!o.isDemo, o.saved);
+      return;
+    }
+    // Empty online database: the admin's first visit fills it, with the data saved in this browser if any.
+    const local = S.admin ? legacyLocal() : null;
+    if (local) {
+      setData(local.data, local.report || null, local.source || 'Base GMAO', !!local.isDemo, local.saved);
+      await persist();
+      if (!S.saveFailed) toast('Les données de ce navigateur ont été copiées dans la base en ligne.');
+    } else {
+      loadDemo();
+    }
+  }
+
+  // ---------- admin session ----------
+  function applyRole() {
+    document.body.classList.toggle('is-admin', S.admin);
+    const b = $('btnAdmin');
+    b.innerHTML = S.admin
+      ? `${icon('log-out')}<span>Déconnexion</span>`
+      : `${icon('log-in')}<span>Connexion admin</span>`;
+    b.title = S.admin ? 'Se déconnecter du compte administrateur' : 'Se connecter en tant qu’administrateur';
+    paintIcons();
+  }
+  async function refreshRole() {
+    let admin = false;
+    try { admin = await Db.isAdmin(); } catch (e) { admin = false; }
+    if (admin === S.admin) return;
+    S.admin = admin;
+    applyRole();
+    if (S.data) renderPage(true);
+  }
+  function loginForm() {
+    F.open({
+      public: true,
+      title: 'Connexion administrateur',
+      subtitle: 'Seul l’administrateur peut modifier les données. Tout le monde peut les consulter.',
+      icon: 'shield-check',
+      submitLabel: 'Se connecter',
+      values: {},
+      sections: [{ legend: 'Identifiants', icon: 'key-round', fields: [
+        { name: 'email', label: 'E-mail', type: 'email', required: true, autocomplete: 'username', span: true },
+        { name: 'password', label: 'Mot de passe', type: 'password', required: true, autocomplete: 'current-password', span: true },
+      ] }],
+      async onSave(val) {
+        await Db.signIn(val.email, val.password);
+        await refreshRole();
+        await restore(); // fresh copy; also fills an empty online database on the first admin login
+        toast('Connecté en tant qu’administrateur.');
+      },
+    });
+  }
+  async function adminButton() {
+    if (!S.admin) { loginForm(); return; }
+    if (!(await F.confirm({ title: 'Se déconnecter ?', text: 'Le tableau de bord restera consultable, mais plus modifiable.', confirmLabel: 'Se déconnecter' }))) return;
+    await Db.signOut();
+    await refreshRole();
+    toast('Déconnecté.');
   }
 
   function loadDemo() {
@@ -126,6 +216,7 @@
     }
   }
   async function loadFile(file) {
+    if (!S.admin) { notice('info', READONLY_MSG); return; }
     if (S.data && (!S.isDemo || S.data.meta.edited)) {
       const ok = await F.confirm({ title: `Importer « ${file.name} » ?`, text: 'L’import remplace la base actuelle et vos saisies. Exportez-la d’abord en Excel si vous voulez la garder.', confirmLabel: 'Remplacer la base', danger: true });
       if (!ok) return;
@@ -1014,7 +1105,7 @@
       <div class="row cols-2">
         <section class="card" aria-labelledby="db-t"><div class="card-h"><div><h2 id="db-t">Base de données</h2><p>${esc(S.source)}</p></div></div>
           <div class="card-b">
-            <div class="notice ${S.saveFailed ? 'warn' : ''}">${icon(S.saveFailed ? 'triangle-alert' : 'hard-drive')}<div>${S.saveFailed ? 'L’enregistrement automatique est impossible dans ce navigateur. Exportez vos données en Excel pour ne pas les perdre.' : `Vos saisies sont enregistrées automatiquement dans ce navigateur, sur cet ordinateur${saved ? ` (dernier enregistrement : ${esc(saved)})` : ''}. Exportez régulièrement en Excel pour garder une sauvegarde ou partager les données.`}</div></div>
+            <div class="notice ${S.saveFailed ? 'warn' : ''}">${icon(S.saveFailed ? 'triangle-alert' : 'hard-drive')}<div>${S.saveFailed ? 'L’enregistrement dans la base en ligne a échoué. Exportez vos données en Excel pour ne pas les perdre.' : `Les données sont enregistrées dans la base en ligne et visibles par tous${saved ? ` (dernière modification : ${esc(saved)})` : ''}. ${S.admin ? 'Vos modifications sont enregistrées automatiquement.' : 'Seul l’administrateur peut les modifier.'} Exportez régulièrement en Excel pour garder une sauvegarde.`}</div></div>
             <dl class="kv-list">
               <dt>Équipements</dt><dd>${fmtN(S.data.equipements.length)}</dd>
               <dt>Pannes</dt><dd>${fmtN(S.data.pannes.length)}</dd>
@@ -1054,7 +1145,7 @@
           loadDemo(); toast('Données du carnet H.B. rechargées.');
         };
         $('newBase').onclick = async () => {
-          if (!(await F.confirm({ title: 'Créer une base vide ?', text: 'Toutes les données actuelles seront effacées de ce navigateur. Exportez-les d’abord si vous voulez les garder. Vous pourrez ensuite ajouter vos services, votre équipe, vos pièces et vos appareils.', confirmLabel: 'Effacer et repartir de zéro', danger: true }))) return;
+          if (!(await F.confirm({ title: 'Créer une base vide ?', text: 'Toutes les données actuelles seront effacées de la base en ligne, pour tous les utilisateurs. Exportez-les d’abord si vous voulez les garder. Vous pourrez ensuite ajouter vos services, votre équipe, vos pièces et vos appareils.', confirmLabel: 'Effacer et repartir de zéro', danger: true }))) return;
           newBase(); toast('Nouvelle base créée. Commencez par ajouter un service.');
           location.hash = '#/services';
         };
@@ -1677,6 +1768,8 @@
     $('btnNewPanne').onclick = () => formPanne(null);
     F.init();
     $('btnPrint').onclick = () => window.print();
+    $('btnAdmin').onclick = adminButton;
+    Db.onAuthChange((ev) => { if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT' || ev === 'TOKEN_REFRESHED') refreshRole(); });
 
     const sheet = $('sheet');
     sheet.addEventListener('close', () => {
@@ -1719,7 +1812,13 @@
 
     if (!location.hash) history.replaceState(null, '', '#/apercu');
     S.route = parseRoute();
-    if (!restore()) loadDemo();
+    $('content').innerHTML = `<div class="empty">${icon('loader')}Chargement des données…</div>`;
+    paintIcons();
+    (async () => {
+      try { S.admin = await Db.isAdmin(); } catch (e) { S.admin = false; }
+      applyRole();
+      await restore();
+    })();
   }
 
   init();
