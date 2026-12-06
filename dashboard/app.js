@@ -1764,7 +1764,6 @@
     $('fZone').onchange = (e) => { S.zone = e.target.value; update(); };
     $('fClient').onchange = (e) => { setClient(e.target.value); };
     $('fModel').onchange = (e) => { S.model = e.target.value; update(); };
-    $('file').onchange = (e) => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; };
     $('btnNewPanne').onclick = () => formPanne(null);
     F.init();
     $('btnPrint').onclick = () => window.print();
@@ -1800,14 +1799,17 @@
       renderPage(false);
     });
 
+    // Drag-and-drop import only on the "Données et import" page, for the admin.
+    // Elsewhere the drop is still swallowed so the browser doesn't open the file instead.
+    const canDrop = () => S.route.page === 'donnees' && S.admin;
     let depth = 0;
-    window.addEventListener('dragenter', (e) => { if (!e.dataTransfer.types.includes('Files')) return; e.preventDefault(); depth++; $('drop').classList.add('on'); });
+    window.addEventListener('dragenter', (e) => { if (!canDrop() || !e.dataTransfer.types.includes('Files')) return; e.preventDefault(); depth++; $('drop').classList.add('on'); });
     window.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('drop').classList.remove('on'); } });
     window.addEventListener('dragover', (e) => e.preventDefault());
     window.addEventListener('drop', (e) => {
       e.preventDefault(); depth = 0; $('drop').classList.remove('on');
       const f = e.dataTransfer.files[0];
-      if (f) loadFile(f);
+      if (f && canDrop()) loadFile(f);
     });
 
     if (!location.hash) history.replaceState(null, '', '#/apercu');

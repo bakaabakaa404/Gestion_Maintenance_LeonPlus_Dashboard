@@ -707,6 +707,6 @@ td.mid { min-width: 190px; }
 .cb-alert.info .cb-meta { color: inherit; opacity: .85; }
 
 /* Public visitors: read-only. Writes are also refused by the database itself (RLS). */
-body:not(.is-admin) :is(#btnNewPanne, .top-actions label.btn, #addEq, #addPanne, #addTask, #addCli, #addSvc, #addPart, #addMember,
+body:not(.is-admin) :is(#btnNewPanne, #addEq, #addPanne, #addTask, #addCli, #addSvc, #addPart, #addMember,
   #dlDemo, #newBase, [data-act="record"], [data-sheet="panne"], [data-sheet="task"], [data-record], section[aria-labelledby="imp-t"]) { display: none !important; }
 body:not(.is-admin) .row.cols-2:has(section[aria-labelledby="imp-t"]) { grid-template-columns: 1fr; }
