@@ -767,7 +767,6 @@
         ${miniPlain('calendar-clock', 'À faire sous 30 jours', fmtN(res.prevSoon.length), 'tâches', 'À planifier dès maintenant')}
         ${miniPlain('list-checks', 'Réalisées sur la période', fmtN(doneInP), 'tâches', 'Tâches faites dont l’échéance est dans la période')}
       </div></div></section>
-      <div class="notice">${icon('user-check')}<div>Le plan ne contient que les opérations réservées aux <strong>techniciens habilités</strong> (maintenance annuelle + STC, révisions 3 ans / 6 ans, détendeur haute pression). Les contrôles quotidiens de l’utilisateur ne sont pas suivis ici. Détail du protocole dans le <a href="#/guide">Guide technique</a>.</div></div>
       <section class="card" aria-labelledby="plan-t">
         <div class="card-h"><div><h2 id="plan-t">Plan de maintenance</h2><p>« Valider » ouvre la check-list du protocole · les tâches en retard sont à traiter en premier</p></div>
           <div class="tools"><div class="tabs" role="tablist" aria-label="Filtrer les tâches">${tab('late', 'En retard')}${tab('soon', 'Sous 30 jours')}${tab('all', 'Tout le plan')}</div>${searchBox('prevSearch', 'Rechercher…')}<button class="btn primary" type="button" id="addTask">${icon('calendar-plus')}Planifier</button></div></div>

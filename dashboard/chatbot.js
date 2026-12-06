@@ -184,7 +184,7 @@
     { keys: ['plus de pannes', 'plus d intervention', 'appareil le plus', 'equipement le plus', 'le plus en panne'],
       html: '<p>Le <b>SN HUL30907810</b> : valve bypass, 2 batteries et 2 maintenances préventives.</p><p>Le <b>SN HUL30907834</b> a aussi plusieurs interventions : couvercle, cellule O2 et 2 maintenances préventives.</p>' },
     { keys: ['plus frequente', 'panne la plus', 'frequent', 'souvent', 'recurrente'],
-      html: '<p>La panne la plus fréquente est <b>le remplacement des batteries</b> : 2 interventions sur 2 appareils.</p>' },
+      html: '<p>La panne la plus fréquente est <b>la cellule O2 (cellule FiO2)</b> : c\u2019est une pièce d\u2019usure qui s\u2019épuise avec le temps (environ 20 000 h à 100 % O2).</p><p><button type="button" class="cb-link" data-q="Cellule O2">Voir les symptômes, causes et étapes</button></p>' },
     { keys: ['type de maintenance', 'corrective', 'domine', 'combien', 'nombre', 'total', 'statistique'],
       html: '<p><b>10</b> pannes correctives contre <b>14</b> interventions préventives (kit de maintenance), sur 8 appareils.</p>' },
     { keys: ['liste', 'toutes les pannes', 'historique', 'pannes'],
@@ -259,6 +259,7 @@
       h += '<div class="cb-alert good"><b>Aucune panne en cours</b> : toutes les pannes de cet appareil sont résolues.</div>';
     }
 
+    h += nextBlock(next, ref);
     h += `<p><b>Historique des pannes (${pannes.length})</b></p>`;
     h += pannes.length
       ? '<ul>' + pannes.map((p) => `<li>${esc(fmtD(p.date))} — ${esc(p.desc || p.cause || 'Panne')} <span class="cb-st ${isOpen(p) ? 'open' : ''}">${esc(isOpen(p) ? p.status || 'Ouverte' : 'Résolue')}</span></li>`).join('') + '</ul>'
@@ -266,11 +267,32 @@
 
     h += `<p><b>Maintenance préventive (${done.length} réalisée${done.length > 1 ? 's' : ''})</b></p>`;
     if (done.length) h += '<ul>' + done.map((t) => `<li>${esc(fmtD(t.done))} — ${esc(t.op || 'Maintenance préventive')}</li>`).join('') + '</ul>';
-    if (next) h += `<p class="cb-meta">Prochaine échéance : <b>${esc(fmtD(next.due))}</b>${next.due < ref ? ' <span class="cb-st open">En retard</span>' : ''}</p>`;
-    else if (!done.length) h += '<p class="cb-meta">Aucune maintenance préventive enregistrée.</p>';
+    if (!done.length) h += '<p class="cb-meta">Aucune maintenance préventive réalisée.</p>';
 
     h += `<p><a class="cb-link" href="#/equipements/${encodeURIComponent(e.code)}">Ouvrir la fiche de l’appareil</a></p>`;
     return h;
+  }
+
+  const inDays = (due, ref) => (due < ref ? `en retard de ${ref - due} j` : due === ref ? 'aujourd’hui' : `dans ${due - ref} j`);
+  function nextBlock(next, ref) {
+    if (!next) return '<div class="cb-alert info"><b>Prochaine maintenance préventive :</b> aucune planifiée.</div>';
+    return `<div class="cb-alert ${next.due < ref ? 'bad' : 'info'}"><b>Prochaine maintenance préventive : ${esc(fmtD(next.due))}</b> (${esc(inDays(next.due, ref))})<br><span class="cb-meta">${esc(next.op || 'Maintenance préventive')}</span></div>`;
+  }
+
+  function nextPreventiveAll() {
+    const D = liveData();
+    if (!D) return null;
+    const ref = today();
+    const rows = D.equipements.map((e) => {
+      const next = D.preventif.filter((t) => t.code === e.code && t.done == null && t.due != null).sort((a, b) => a.due - b.due)[0];
+      return { e, next };
+    }).sort((a, b) => (a.next ? a.next.due : Infinity) - (b.next ? b.next.due : Infinity));
+    if (!rows.length) return '<p>Aucun appareil dans le tableau de bord.</p>';
+    return '<p class="cb-title">Prochaines maintenances préventives</p><ul>' + rows.map(({ e, next }) => {
+      const sn = e.serial || e.code;
+      const when = next ? `<b>${esc(fmtD(next.due))}</b> <span class="cb-st ${next.due < ref ? 'open' : ''}">${esc(inDays(next.due, ref))}</span>` : '<span class="cb-meta">aucune planifiée</span>';
+      return `<li>${when} — <button type="button" class="cb-link" data-q="${esc(sn)}">${esc(sn)}</button></li>`;
+    }).join('') + '</ul>';
   }
 
   function snLookup(raw) {
@@ -297,8 +319,8 @@
 
   function listAll() {
     return '<p class="cb-title">Pannes enregistrées (client H.B.)</p><ul>' +
-      KB.filter((e) => e.id !== 'preventif').map((e) => `<li><button type="button" class="cb-link" data-q="${esc(e.title)}">${esc(e.title)}</button> — ${e.history.map(([d]) => esc(d)).join(', ')}</li>`).join('') +
-      `</ul><p><button type="button" class="cb-link" data-q="maintenance préventive">Maintenance préventive</button> — ${KB.find((e) => e.id === 'preventif').history.length} interventions</p>`;
+      KB.filter((e) => e.id !== 'preventif').map((e) => `<li><button type="button" class="cb-link" data-q="${esc(e.title)}">${esc(e.title)}</button></li>`).join('') +
+      `</ul><p><button type="button" class="cb-link" data-q="maintenance préventive">Maintenance préventive</button></p>`;
   }
 
   function answer(raw) {
@@ -309,6 +331,7 @@
 
     const sn = snLookup(raw);
     if (sn && !KB.some((e) => scoreEntry(e, q) >= 2)) return sn;
+    if (/(prochaine?s?|suivante?s?|a venir|echeances?)/.test(q) && /(maintenance|preventi|echeance|revision|entretien)/.test(q)) { const n = nextPreventiveAll(); if (n) return n; }
     if (/\b(non resolue?s?|pas (encore )?resolue?s?|en cours|ouvertes?|pannes? actives?)\b/.test(q)) { const o = openPannesAll(); if (o) return o; }
 
     for (const g of GENERAL.slice(0, 3)) if (g.keys.some((k) => q.includes(norm(k)))) return g.html;
@@ -327,7 +350,7 @@
   }
 
   // ---------- interface ----------
-  const SUGGESTIONS = ['Pannes non résolues', 'HUL30907834', 'Liste des pannes', 'Mélangeur de gaz frais', 'Étapes changement batteries', 'Cellule O2 : symptômes', 'Fréquence maintenance préventive', 'Panne la plus fréquente'];
+  const SUGGESTIONS = ['Pannes non résolues', 'Maintenances préventives suivantes', 'Liste des pannes', 'Mélangeur de gaz frais', 'Étapes changement batteries', 'Cellule O2 : symptômes', 'Fréquence maintenance préventive', 'Panne la plus fréquente'];
 
   function build() {
     const fab = document.createElement('button');
