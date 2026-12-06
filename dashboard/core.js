@@ -1008,259 +1008,119 @@
     };
   }
 
-  // ---------- demo data: fictitious fleet of LM leon anaesthesia workstations ----------
-  function mulberry32(a) {
-    return function () {
-      a |= 0;
-      a = (a + 0x6d2b79f5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  // ---------- built-in data: client H.B., leon plus fleet, from the field notebook (photos of 06/12/2026) ----------
+  function hbData() {
+    const s = (d, m, y) => serialFromUTC(Date.UTC(y, m - 1, d));
+    const CLIENT = 'H.B.', ZONE = 'Anesthésie (H.B.)', TECH = 'Technicien Medizin-Technik';
+    const NAME = "Station d'anesthésie leon plus";
+    const SERIALS = {
+      HUL30907810: '020010HUL30907810', HUL30907834: '020010HUL30907834', HUL31708472: 'HUL31708472', HUL31107191: 'HUL31107191',
+      HUL31107227: 'HUL31107227', HUL31197186: 'HUL31197186', HUL32010636: 'HUL32010636', HUL32010598: 'HUL32010598',
     };
-  }
-
-  function demoData(refDate) {
-    const ref = refDate != null ? refDate : todaySerial();
-    const rnd = mulberry32(20261126);
-    const toDateParts = (serial) => new Date(utcFromSerial(serial)).getUTCFullYear();
-    const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
-    const between = (a, b) => a + rnd() * (b - a);
-    const r2 = (v) => Math.round(v * 100) / 100;
-    const q = (v) => Math.round(v * 4) / 4;
-    const s = (y, m, d) => serialFromUTC(Date.UTC(y, m - 1, d));
-
-    const T1 = 'Technicien biomédical 1', T2 = 'Technicien biomédical 2', T3 = 'Technicien biomédical 3', I1 = 'Ingénieur biomédical 1';
-    const techs = [T1, T2, I1, T3];
-    const LM = 'Technicien agréé Löwenstein';
-    const eqDefs = [
-      ['LP-01', 'leon plus', 'Bloc opératoire A', 'Salle 1', 'Critique', s(2019, 3, 12), 15800, 12, T1],
-      ['LP-02', 'leon plus', 'Bloc opératoire A', 'Salle 2', 'Critique', s(2019, 3, 12), 15150, 12, T1],
-      ['LP-03', 'leon plus', 'Bloc opératoire B', 'Salle 1', 'Élevée', s(2021, 6, 2), 9420, 10, T2],
-      ['LP-04', 'leon plus', 'Bloc opératoire B', 'Salle 2', 'Élevée', s(2021, 6, 2), 9180, 10, T2],
-      ['LP-05', 'leon plus', 'Maternité', 'Salle de césarienne', 'Critique', s(2022, 9, 20), 8240, 8, I1],
-      ['LN-01', 'leon', 'Bloc ambulatoire', 'Salle 1', 'Moyenne', s(2016, 1, 18), 21900, 8, T3],
-      ['LN-02', 'leon', 'Bloc ambulatoire', 'Salle 2', 'Moyenne', s(2016, 1, 18), 19650, 8, T3],
-      ['LM-01', 'leon mri', 'Imagerie (IRM)', 'Salle IRM', 'Élevée', s(2020, 11, 5), 6100, 6, I1],
-    ];
-    const equipements = eqDefs.map(([code, model, zone, line, crit, commissioned, hours, hpd, resp], i) => ({
-      code,
-      name: `Station d'anesthésie ${model}`,
-      model,
-      serial: `${code.slice(0, 2)}${String(toDateParts(commissioned)).slice(2)}-${String(4120 + i * 377).padStart(5, '0')}`,
-      family: "Station d'anesthésie",
-      zone,
-      line,
-      maker: 'Löwenstein Medical',
-      ref: '',
-      commissioned,
-      crit,
-      hours,
-      resp,
-      status: 'En service',
-      hpd,
-      lastService: null,
+    const equipements = Object.keys(SERIALS).map((code) => ({
+      code, name: NAME, model: 'leon plus', serial: SERIALS[code], family: "Station d'anesthésie", zone: ZONE, line: '',
+      maker: 'Löwenstein Medical', ref: '', commissioned: null, crit: 'Critique', hours: null, resp: TECH, status: 'En service', hpd: 8, lastService: null,
     }));
-    const weight = { 'LP-01': 1.3, 'LP-02': 1.2, 'LP-03': 1, 'LP-04': 0.9, 'LP-05': 0.8, 'LN-01': 1.4, 'LN-02': 1.2, 'LM-01': 0.6 };
 
-    // [family, cause, description, alarm, part, part ref, repair h range, extra wait h range, part cost, weight]
-    const catalog = [
-      ['Mesure des gaz', "Piège à eau / ligne d'échantillonnage saturés", "Mesure des gaz instable, alarme ligne d'échantillonnage", '', "Piège à eau DRYLINE + ligne d'échantillonnage", 'MTS-WT', [0.25, 0.75], [0, 0.5], 85, 14],
-      ['Cellule O2 / FiO2', 'Cellule O2 en fin de vie', 'Mesure O2 hors tolérance, étalonnage refusé', '135 – Étalonner la cellule O2', 'Cellule O2 (mesure latérale)', 'MTS-O2', [0.75, 1.5], [0, 2], 450, 7],
-      ['Cellule O2 / FiO2', 'Cellule FiO2 non étalonnée / usée', 'Alarme étalonnage FiO2 au démarrage', '140 – Étalonner la cellule FiO2', 'Cellule FiO2', 'MTS-FIO2', [0.75, 1.5], [0, 2], 600, 4],
-      ['LM Flowsensor', 'Capteur de débit encrassé ou endommagé', 'Test système échoué au bloc LM Flowsensors', '', 'LM Flowsensor', 'MTS-FS', [0.5, 1.25], [0, 1], 350, 10],
-      ['Respirateur', 'Membranes des valves insp./exp. usées', "Test d'étanchéité non passé (fuite respirateur)", '', 'Membranes de valves insp./exp.', 'MTS-VD', [1, 2.5], [0, 2], 120, 7],
-      ['Respirateur', 'Membrane de valve PEEP non étanche', 'PEEP instable pendant la ventilation', '', 'Membrane de valve PEEP', 'MTS-PEEP', [0.75, 1.5], [0, 1], 90, 5],
-      ['Système patient', 'Fuite système patient (joint, dôme, soufflet)', 'Fuite importante au test du système complet', '', 'Joint de dôme / soufflet', 'MTS-SEAL', [0.5, 1.5], [0, 1], 60, 8],
-      ['Absorbeur CO2', 'Chaux sodée épuisée / absorbeur endommagé', 'CO2 inspiré élevé', '', 'Absorbeur CO2 réutilisable', 'MTS-CO2', [0.5, 1], [0, 0.5], 700, 5],
-      ['Alimentation électrique / batterie', 'Batterie défectueuse', 'Autonomie batterie insuffisante au test', '1 – Batterie défectueuse', 'Batterie', 'MTS-BAT', [1, 2], [2, 24], 900, 4],
-      ["Ventilation de l'appareil", 'Ventilateur défaillant / filtre encrassé', 'Alarme ventilateur, échauffement', '5 – Défaut ventilateur', 'Filtre de ventilateur', 'MTS-FAN', [0.5, 1.5], [0, 4], 40, 4],
-      ['Alimentation en gaz', 'Pression réseau insuffisante (cause externe)', 'Alarme pression d’alimentation O2 / AIR', '', '', '', [0.25, 1], [0, 2], 0, 4],
-      ['Écran tactile / IHM', 'Défaut écran tactile / logiciel', "L'écran tactile ne répond plus", '', '', '', [1, 3], [0, 4], 0, 2],
-      ['Mesure des gaz', 'Analyseur multigaz défectueux', "Mesure des gaz indisponible, alarme module d'analyse", '82 – Module de mesure des gaz défectueux', 'Module de mesure des gaz', 'MTS-GAS', [2, 4], [24, 72], 6500, 1.5],
-      ['Utilisation', 'Mauvaise manipulation (évaporateur, raccords)', "Évaporateur mal verrouillé / mauvais raccordement", '', '', '', [0.25, 0.75], [0, 0.25], 0, 6],
-    ];
-    const axeOf = (c) => (['Respirateur', 'Système patient'].includes(c[0]) ? 'Panne de ventilation'
-      : c[3] || /test|etalonnage|demarrage/.test(norm(c[2])) ? 'Autotest au démarrage' : 'Autre signalement');
-    const totalW = catalog.reduce((a, c) => a + c[9], 0);
-    const pickFailure = () => {
-      let x = rnd() * totalW;
-      for (const c of catalog) if ((x -= c[9]) <= 0) return c;
-      return catalog[0];
+    // [date, SN, description, cause, sous-ensemble, pièce, qté, alarme, étapes, commentaire]
+    const F = [
+      [s(7, 10, 2026), 'HUL30907810', 'Valve bypass — mélangeur de gaz frais', 'Valve bypass du mélangeur de gaz frais défectueuse', 'Mélangeur de gaz frais', 'Valve bypass', 1,
+        'Fresh gas blender: Flow out of permissible range',
+        'Lecture erreur test système · contrôle pressions O2/AIR/N2O · remplacement valve bypass + joints · test d’étanchéité · test système · calibration O2 21 % / 100 %',
+        'Carnet : « mélangeur de gaz frais (système …) »'],
+      [s(7, 9, 2026), 'HUL30907810', 'Remplacement des 2 batteries', 'Batteries usées', 'Alimentation électrique / batterie', 'Batterie', 2,
+        'Rechargeable battery failure',
+        'Contrôle alarme batterie · remplacement des 2 batteries · charge complète · test d’autonomie sur batterie', ''],
+      [s(18, 7, 2026), 'HUL30907834', 'Couvercle — mélangeur de gaz propulseur', 'Couvercle endommagé (fuite)', 'Mélangeur de gaz propulseur', 'Couvercle', 1,
+        '', 'Inspection visuelle · remplacement couvercle + joint · test d’étanchéité / compliance · test système',
+        'Carnet : « mélangeur de gaz propulseur »'],
+      [s(24, 6, 2026), 'HUL30907834', 'Cellule O2 à remplacer', 'Cellule O2 en fin de vie', 'Cellule O2 / FiO2', 'Cellule O2', 1,
+        'FiO2 Sensor Fail – Voltage O2 cell too low',
+        'Calibration FiO2 (échec) · remplacement cellule · calibration 21 % puis 100 % · contrôle valeur affichée', ''],
+      [s(2, 6, 2026), 'HUL31708472', 'Capteur de débit défectueux', 'Capteur de débit encrassé ou endommagé', 'LM Flowsensor', 'LM Flowsensor', 1,
+        'No flow sensor', 'Contrôle câble/connexion · remplacement capteur · test système · contrôle Vt sur poumon test',
+        'Année notée « 2021 » sur le carnet, probablement 2026 (à vérifier)'],
+      [s(12, 10, 2026), 'HUL31107191', 'Remplacement des 2 batteries', 'Batteries usées', 'Alimentation électrique / batterie', 'Batterie', 2,
+        'Rechargeable battery failure', 'Contrôle alarme batterie · remplacement des 2 batteries · charge complète · test d’autonomie',
+        'Maintenance corrective · SN partiellement lisible sur le carnet (à vérifier)'],
+      [s(17, 6, 2026), 'HUL31107227', 'Analyseur de gaz défectueux', 'Analyseur multigaz défectueux', 'Mesure des gaz', 'Module de mesure des gaz', 1,
+        '', 'Changement piège à eau + ligne d’échantillonnage · contrôle aspiration · remplacement module multigaz · vérification au gaz étalon', ''],
+      [s(11, 10, 2026), 'HUL31197186', 'Bocal à chaux sodée (absorbeur CO2)', 'Absorbeur CO2 endommagé', 'Absorbeur CO2', 'Bocal à chaux sodée', 1,
+        'CO2 absorber was removed', 'Dépose absorbeur · remplacement bocal · remplissage chaux sodée · verrouillage · test d’étanchéité', ''],
+      [s(11, 10, 2026), 'HUL32010636', 'Bocal à chaux sodée (absorbeur CO2)', 'Absorbeur CO2 endommagé', 'Absorbeur CO2', 'Bocal à chaux sodée', 1,
+        'CO2 absorber was removed', 'Dépose absorbeur · remplacement bocal · remplissage chaux sodée · verrouillage · test d’étanchéité', ''],
+      [s(11, 9, 2026), 'HUL32010598', 'Réparation module patient', 'Défaut du module patient', 'Système patient', 'Module patient', 1,
+        '', 'Lecture erreurs test système · démontage module patient · remplacement membranes valves insp./exp./PEEP et joints · test système · test sur poumon test', ''],
+    ].sort((a, b) => a[0] - b[0]);
+
+    const pannes = [], interventions = [];
+    F.forEach(([date, code, desc, cause, family, part, qty, alarm, steps, comment], i) => {
+      const id = `PAN-${String(i + 1).padStart(4, '0')}`;
+      pannes.push({
+        id, date, start: null, end: null, code, name: NAME, zone: ZONE, line: '', desc, cause, family, type: 'Correctif curatif',
+        downtime: null, repair: null, resp: TECH, comment, include: true, alarm, part, partQty: qty, axe: alarm ? 'Autotest au démarrage' : 'Autre signalement',
+        status: 'Résolue', steps, recal: /calibration/i.test(steps), autotest: true,
+      });
+      interventions.push({
+        date, code, type: 'Correctif', desc, cause, action: `Remplacement : ${part}${qty > 1 ? ` (×${qty})` : ''}, test système`, tech: TECH, dur: null, downtime: null,
+        parts: part, partRef: '', costMO: null, costParts: null, costOther: null, costTotal: null, status: 'Terminée', panneRef: id, name: NAME, zone: ZONE, comment,
+      });
+    });
+
+    // preventive maintenance kit (12 months): dates from the notebook; devices absent from it got generated dates (marked)
+    const OP = PREV_OPS[0].op;
+    const NOTE = {
+      HUL30907810: [s(3, 6, 2025), s(8, 5, 2026)], HUL30907834: [s(3, 6, 2025), s(24, 6, 2026)],
+      HUL31708472: [s(15, 8, 2026)], HUL31107191: [s(1, 10, 2026)],
     };
-    const RATE = 45; // TND / h (fictitious)
-
-    const start = ref - 730;
-    const pannes = [];
-    const interventions = [];
-    let pid = 0, iid = 0;
-    for (const e of equipements) {
-      let d = start + Math.floor(between(2, 25));
-      while (d <= ref) {
-        const c = pickFailure();
-        const repair = q(between(c[6][0], c[6][1]));
-        const wait = rnd() < 0.35 ? between(c[7][0], c[7][1]) : 0;
-        const downtime = r2(repair + wait + 0.25);
-        const startT = (7 * 60 + Math.floor(between(0, 11 * 60))) / 1440;
-        const endT = ((startT * 24 + downtime) % 24) / 24;
-        const tech = rnd() < 0.15 && c[8] > 400 ? LM : rnd() < 0.7 ? e.resp : pick(techs);
-        pid++;
-        const id = `PAN-${String(pid).padStart(4, '0')}`;
-        pannes.push({
-          id, date: d, start: startT, end: endT, code: e.code, name: e.name, zone: e.zone, line: e.line,
-          desc: c[2], cause: c[1], family: c[0], type: wait > 4 ? 'Correctif palliatif' : 'Correctif curatif',
-          downtime, repair, resp: tech, comment: wait > 4 ? 'Attente pièce' : '', include: true, alarm: c[3], part: c[5],
-          partQty: c[5] ? 1 : null, axe: axeOf(c), status: 'Résolue', steps: '', recal: !!c[5], autotest: true,
-        });
-        iid++;
-        const mo = Math.round(repair * RATE);
-        const partCost = c[8] ? Math.round(c[8] * between(0.9, 1.1)) : 0;
-        const other = tech === LM ? 350 : 0;
-        interventions.push({
-          id: `INT-${String(iid).padStart(4, '0')}`, date: d, code: e.code, type: 'Correctif', desc: c[2], cause: c[1],
-          action: c[4] ? `Remplacement : ${c[4]}, test système` : 'Diagnostic, correction et test système',
-          tech, dur: repair, downtime, parts: c[4], partRef: c[5], costMO: mo, costParts: partCost, costOther: other,
-          costTotal: mo + partCost + other, status: 'Terminée', panneRef: id, name: e.name, zone: e.zone,
-        });
-        d += Math.max(3, Math.round(-Math.log(1 - rnd()) * (40 / weight[e.code])));
-      }
-    }
-
-    // preventive plan: technician-only operations (annual protocol, high-pressure regulator, general overhauls)
-    const ANNUAL_OP = PREV_OPS[0].op;
-    const tasks = [
-      // [op, freq, months, dur h, part, part ref, part cost, downtime h, first due]
-      [ANNUAL_OP, '12 mois', 12, 4, 'Kit de maintenance annuel leon plus', 'MTS-KIT12', 1400, 4, null],
-      [PREV_OPS[3].op, '12 mois', 12, 0.5, '', '', 0, 0, null],
-    ];
+    const GEN = {
+      HUL31107227: [s(18, 4, 2025), s(29, 4, 2026)], HUL31197186: [s(23, 7, 2025), s(23, 7, 2026)],
+      HUL32010636: [s(2, 7, 2025), s(2, 7, 2026)], HUL32010598: [s(18, 8, 2025), s(13, 8, 2026)],
+    };
     const preventif = [];
     let tid = 0;
-    equipements.forEach((e, ei) => {
-      const own = tasks.slice();
-      // next general overhaul (every 36 months from commissioning) when it falls inside the window
-      let k = 1;
-      while (addMonths(e.commissioned, 36 * k) < start) k++;
-      const ov = addMonths(e.commissioned, 36 * k);
-      if (ov <= ref + 40) {
-        const six = k % 2 === 0;
-        own.push([six ? PREV_OPS[2].op : PREV_OPS[1].op, six ? '72 mois' : '36 mois', 36, six ? 9 : 7, 'Kit de révision générale', 'MTS-KIT36', 3200, 8, ov]);
-      }
-      own.forEach(([op, freq, months, dur, part, partRef, partCost, stop, first], ti) => {
-        tid++;
-        const id = `PM-${String(tid).padStart(2, '0')}`;
-        let due = first != null ? first : ei === 2 ? addMonths(ref - 25, -24) : addMonths(start, Math.floor((ei * 1.4) % 12));
-        let last = addMonths(due, -months);
-        while (due <= ref + 40) {
-          const late = due < ref && ((ref - due < 20 && rnd() < 0.5) || (ei === 2 && ref - due < 40));
-          const skipped = due < ref - 20 && due > ref - 75 && rnd() < 0.03;
-          const done = due > ref || late || skipped ? null : due + Math.round(between(-3, 6));
-          const doneEff = done != null && done > ref ? null : done;
-          const resp = LM;
-          preventif.push({ id, code: e.code, name: e.name, op, freq, last, due, dur, resp, done: doneEff, status: '', zone: e.zone });
-          if (doneEff != null) {
-            iid++;
-            const mo = Math.round(dur * RATE);
-            const pc = partCost ? Math.round(partCost * between(0.95, 1.05)) : 0;
-            const other = ti === 0 ? 600 : 0;
-            const total = protocolFor(op).reduce((a, g) => a + g.items.length, 0);
-            interventions.push({
-              id: `INT-${String(iid).padStart(4, '0')}`, date: doneEff, code: e.code, type: 'Préventif',
-              desc: op, cause: `Plan préventif ${id}`, action: `Protocole : ${total}/${total} points validés · Conforme`, tech: resp, dur, downtime: stop,
-              parts: part, partRef, costMO: mo, costParts: pc, costOther: other, costTotal: mo + pc + other, status: 'Terminée',
-              panneRef: '', name: e.name, zone: e.zone,
-            });
-            if (ti === 0 || first != null) e.lastService = e.lastService == null || doneEff > e.lastService ? doneEff : e.lastService;
-          }
-          last = doneEff != null ? doneEff : last;
-          if (first != null) break;
-          due = addMonths(due, months);
-        }
+    for (const [code, dates] of Object.entries(Object.assign({}, NOTE, GEN))) {
+      const id = `PM-${String(++tid).padStart(2, '0')}`;
+      const note = NOTE[code] ? 'Kit de maintenance préventive (carnet)' : 'Kit de maintenance préventive (date générée, absente du carnet)';
+      let last = null;
+      dates.forEach((done, k) => {
+        const due = k === 0 ? done : addMonths(dates[k - 1], 12);
+        preventif.push({ id, code, name: NAME, op: OP, freq: '12 mois', last, due, dur: 4, resp: TECH, done, status: 'Réalisée', zone: ZONE, comment: note });
+        interventions.push({
+          date: done, code, type: 'Préventif', desc: OP, cause: `Plan préventif ${id}`, action: 'Kit de maintenance préventive', tech: TECH, dur: 4, downtime: null,
+          parts: 'Kit de maintenance annuel leon plus', partRef: '', costMO: null, costParts: null, costOther: null, costTotal: null, status: 'Terminée', panneRef: '', name: NAME, zone: ZONE, comment: note,
+        });
+        last = done;
       });
-    });
-    for (const t of preventif) t.status = t.done != null ? 'Réalisée' : t.due < ref ? 'En retard' : t.due === ref ? "Aujourd'hui" : 'À venir';
-    interventions.sort((a, b) => a.date - b.date);
-    interventions.forEach((x, i) => (x.id = `INT-${String(i + 1).padStart(4, '0')}`));
-
-    // work orders for the last ~3 months
-    const ot = [];
-    let oid = 0;
-    const addOT = (o) => {
-      oid++;
-      ot.push(Object.assign({ id: `OT-${String(oid).padStart(4, '0')}` }, o));
-    };
-    const PANNE_FOR = { 'En cours': 'En cours de diagnostic', 'En attente de pièces': 'En attente de pièce' };
-    const latest = new Set(pannes.slice().sort((a, b) => b.date - a.date).slice(0, 2).map((p) => p.id));
-    for (const p of pannes.filter((p) => p.date >= ref - 90)) {
-      const open = latest.has(p.id) || (p.date >= ref - 6 && rnd() < 0.6);
-      const st = open ? pick(['En cours', 'En attente de pièces']) : 'Clôturé';
-      if (open) Object.assign(p, { status: PANNE_FOR[st], downtime: null, end: null, recal: false, autotest: false });
-      addOT({
-        panneRef: p.id,
-        created: p.date, code: p.code, desc: p.desc, prio: equipements.find((e) => e.code === p.code).crit === 'Critique' ? 'Urgente' : 'Haute',
-        type: 'Correctif', resp: p.resp, planned: p.date + (open ? Math.round(between(0, 4)) : 0), closed: open ? null : p.date + (p.downtime > 24 ? 2 : 0),
-        estH: p.repair, realH: open ? null : p.repair, estCost: null, realCost: null, status: st, zone: p.zone,
-      });
+      const due = addMonths(last, 12);
+      preventif.push({ id, code, name: NAME, op: OP, freq: '12 mois', last, due, dur: 4, resp: TECH, done: null, status: '', zone: ZONE, comment: '' });
+      equipements.find((e) => e.code === code).lastService = last;
     }
-    for (const t of preventif.filter((t) => t.due >= ref - 60 && t.due <= ref + 30 && /annuelle|revision/i.test(norm(t.op)))) {
-      addOT({
-        created: Math.min(t.due - 10, ref), code: t.code, desc: t.op, prio: 'Normale', type: 'Préventif', resp: t.resp, planned: t.due, closed: t.done,
-        estH: t.dur, realH: t.done != null ? t.dur : null, estCost: null, realCost: null, status: t.done != null ? 'Clôturé' : 'Planifié', zone: t.zone,
-      });
-    }
-    ot.sort((a, b) => a.created - b.created);
-    ot.forEach((o, i) => (o.id = `OT-${String(i + 1).padStart(4, '0')}`));
+    const ref = todaySerial();
+    for (const t of preventif) if (!t.status) t.status = t.due < ref ? 'En retard' : t.due === ref ? "Aujourd'hui" : 'À venir';
+    interventions.sort((a, b) => a.date - b.date).forEach((x, i) => (x.id = `INT-${String(i + 1).padStart(4, '0')}`));
 
-    // open pannes: the linked intervention is still running
-    for (const p of pannes) if (p.status !== 'Résolue') {
-      const it = interventions.find((i) => i.panneRef === p.id);
-      if (it) Object.assign(it, { status: 'En cours', downtime: null });
-    }
-
-    // registries: hospital services, maintenance team, parts catalogue with stock (all fictitious)
-    const clients = [
-      { name: 'Clinique Les Jasmins', city: 'Tunis', contact: 'Responsable du bloc opératoire', phone: '', email: '', contract: 'Contrat de maintenance', contractEnd: addMonths(ref, 14), notes: '' },
-      { name: 'Polyclinique du Lac', city: 'Tunis', contact: 'Direction technique', phone: '', email: '', contract: 'Contrat de maintenance', contractEnd: addMonths(ref, 5), notes: '' },
-      { name: 'Centre hospitalier Cap Bon', city: 'Nabeul', contact: 'Service biomédical', phone: '', email: '', contract: 'Intervention sur demande', contractEnd: null, notes: '' },
+    const partDefs = [
+      ['Valve bypass', 'Électrovanne'], ['Batterie', 'Batterie'], ['Couvercle', 'Autre'], ['Cellule O2', 'Cellule O2 / FiO2'], ['LM Flowsensor', 'Capteur'],
+      ['Module de mesure des gaz', 'Module électronique'], ['Bocal à chaux sodée', 'Absorbeur CO2'], ['Module patient', 'Autre'], ['Kit de maintenance annuel leon plus', 'Kit de maintenance'],
     ];
-    const CLIENT_OF = { 'Bloc opératoire A': 0, 'Bloc opératoire B': 0, 'Maternité': 1, 'Bloc ambulatoire': 1, 'Imagerie (IRM)': 2 };
-    const services = [...new Set(equipements.map((e) => e.zone))].map((name, i) => ({
-      name, client: clients[CLIENT_OF[name] || 0].name, site: '', chef: '', phone: `Poste ${210 + i * 10}`, email: '', notes: '',
-    }));
-    const equipe = [
-      { name: T1, role: 'Technicien biomédical', habil: true, habilEnd: ref + 210, phone: '', email: '', active: true },
-      { name: T2, role: 'Technicien biomédical', habil: true, habilEnd: ref + 18, phone: '', email: '', active: true },
-      { name: I1, role: 'Ingénieur biomédical', habil: true, habilEnd: ref + 420, phone: '', email: '', active: true },
-      { name: T3, role: 'Technicien biomédical', habil: false, habilEnd: null, phone: '', email: '', active: true },
-      { name: LM, role: 'Prestataire agréé Löwenstein', habil: true, habilEnd: null, phone: '', email: '', active: true },
-    ];
-    const CAT = { WT: 'Consommable', O2: 'Cellule O2 / FiO2', FIO2: 'Cellule O2 / FiO2', FS: 'Capteur', VD: 'Membrane / joint', PEEP: 'Membrane / joint', SEAL: 'Membrane / joint', CO2: 'Absorbeur CO2', BAT: 'Batterie', FAN: 'Filtre', GAS: 'Module électronique' };
-    const STOCK = { WT: [12, 6], O2: [0, 2], FIO2: [2, 1], FS: [3, 2], VD: [5, 2], PEEP: [1, 2], SEAL: [6, 2], CO2: [2, 1], BAT: [1, 1], FAN: [8, 2], GAS: [null, null] };
-    const pieces = catalog.filter((c) => c[5]).map((c) => {
-      const k = c[5].replace('MTS-', '');
-      return { ref: c[5], name: c[4], category: CAT[k] || 'Autre', models: 'leon plus, leon, leon mri', price: c[8], stock: (STOCK[k] || [2, 1])[0], stockMin: (STOCK[k] || [2, 1])[1], supplier: 'Löwenstein Medical' };
-    });
-    pieces.push(
-      { ref: 'MTS-KIT12', name: 'Kit de maintenance annuel leon plus', category: 'Kit de maintenance', models: 'leon plus', price: 1400, stock: 3, stockMin: 2, supplier: 'Löwenstein Medical' },
-      { ref: 'MTS-KIT36', name: 'Kit de révision générale', category: 'Kit de maintenance', models: 'leon plus, leon', price: 3200, stock: 1, stockMin: 1, supplier: 'Löwenstein Medical' },
-    );
+    const pieces = partDefs.map(([name, category]) => ({ ref: name, name, category, models: 'leon plus', price: null, stock: null, stockMin: null, supplier: 'Löwenstein Medical' }));
 
-    const params = {
-      joursSem: 6,
-      devise: 'TND',
-      refDate: null,
-      inclPrev: false,
-      rate: RATE,
-      targets: {
-        pannes: { obj: 80, thr: 100, higher: false },
-        dispo: { obj: 0.99, thr: 0.98, higher: true },
-        prev: { obj: 0.95, thr: 0.85, higher: true },
-        mtbf: { obj: 350, thr: 250, higher: true },
-        mttr: { obj: 1.5, thr: 2.5, higher: false },
-        arret: { obj: 250, thr: 400, higher: false },
-        cout: { obj: 70000, thr: 90000, higher: false },
-        otRetard: { obj: 0, thr: 3, higher: false },
+    return {
+      equipements, pannes, interventions, preventif, ot: [],
+      clients: [{ name: CLIENT, city: '', contact: '', phone: '', email: '', contract: '', contractEnd: null, notes: 'Données du carnet de maintenance (photos du 06/12/2026)' }],
+      services: [{ name: ZONE, client: CLIENT, site: CLIENT, chef: '', phone: '', email: '', notes: '' }],
+      equipe: [{ name: TECH, role: 'Technicien biomédical', habil: true, habilEnd: null, phone: '', email: '', active: true }],
+      pieces,
+      params: {
+        joursSem: 6, devise: '', refDate: null, inclPrev: false, rate: null,
+        targets: {
+          pannes: { obj: 80, thr: 100, higher: false }, dispo: { obj: 0.99, thr: 0.98, higher: true }, prev: { obj: 0.95, thr: 0.85, higher: true },
+          mtbf: { obj: 350, thr: 250, higher: true }, mttr: { obj: 1.5, thr: 2.5, higher: false }, arret: { obj: 250, thr: 400, higher: false },
+          cout: { obj: 70000, thr: 90000, higher: false }, otRetard: { obj: 0, thr: 3, higher: false },
+        },
       },
     };
-    return { equipements, pannes, interventions, preventif, ot, clients, services, equipe, pieces, params };
   }
 
   // ---------- export to the Excel template (same sheet names/headers the parser reads) ----------
@@ -1326,6 +1186,6 @@
   return {
     norm, num, toSerial, toTime, todaySerial, addMonths, fmtDate, monthLabel,
     SCHEMA, KPI_DEFS, LEON_REFERENCE, CRIT_ORDER, ANNUAL_PROTOCOL, PREV_OPS, AXES, DIAG, ROOT_CAUSES, CLOSE_CHECKS, protocolFor, yes,
-    parseWorkbook, compute, filterOptions, dataRange, demoData, buildWorkbook, isLeon, typeGroup,
+    parseWorkbook, compute, filterOptions, dataRange, hbData, demoData: hbData, buildWorkbook, isLeon, typeGroup,
   };
 });

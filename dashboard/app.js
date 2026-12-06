@@ -5,14 +5,14 @@
   const C = window.GMCore;
   const St = window.GMStore;
   const F = window.GMForms;
-  const DB_KEY = 'gmao-leon-db-v2';
+  const DB_KEY = 'gmao-leon-db-v3';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const norm = C.norm;
 
   const S = {
     data: null, report: null, source: '', isDemo: false,
-    period: '12m', from: null, to: null, client: '', zone: '', model: '',
+    period: 'all', from: null, to: null, client: '', zone: '', model: '',
     charts: [], asTable: new Set(), ui: {}, ctx: null, route: { page: 'apercu', param: null }, savedAt: null, saveFailed: false,
   };
 
@@ -519,9 +519,7 @@
     pieces: { title: 'Pièces et stock', desc: 'Le catalogue des pièces de rechange, le stock et ce qu’il faut commander.', render: pageParts },
     clients: { title: 'Clients', desc: 'Les hôpitaux et cliniques sous contrat, leurs services et leurs appareils.', render: pageClients },
     services: { title: 'Services', desc: 'Les services hospitaliers de chaque client et les appareils qui y sont installés.', render: pageServices },
-    couts: { title: 'Coûts', desc: 'Où va le budget de maintenance.', render: pageCosts },
     equipe: { title: 'Équipe', desc: 'Les membres de l’équipe et leur charge de travail.', render: pageTeam },
-    guide: { title: 'Guide technique', desc: 'Protocole de maintenance préventive, diagnostic des pannes et valeurs de contrôle du leon plus.', render: pageGuide },
     donnees: { title: 'Données et import', desc: 'Sauvegarde, import et export Excel, paramètres de calcul.', render: pageData },
   };
 
@@ -551,11 +549,9 @@
         <div><h2>Bonjour,</h2><p>Nous sommes le ${esc(longDate(ctx.ref))}. ${S.client ? `<strong>${esc(S.client)}</strong> : ` : n ? `${plural(S.data.clients.length, 'client', 'clients')} : ` : ''}${ok} appareil${ok > 1 ? 's' : ''} sur ${n} ${ok > 1 ? 'sont opérationnels' : 'est opérationnel'}${urgent ? `, ${plural(urgent, 'point demande', 'points demandent')} votre attention.` : ', rien d’urgent à signaler.'}</p></div>
       </div>
 
-      <div class="row cols-4">
-        ${statCard(ctx, 'dispo', months.map((m) => m.dispo))}
+      <div class="row cols-2">
         ${statCard(ctx, 'pannes', months.map((m) => m.pannes))}
         ${statCard(ctx, 'prev', months.map((m) => m.prevRate))}
-        ${statCard(ctx, 'cout', months.map((m) => m.cost))}
       </div>
 
       <div class="row cols-21">
@@ -624,7 +620,7 @@
       <div class="asset-head"><span class="asset-ico">${icon('monitor-smartphone')}</span>
         <div class="asset-title"><strong>${esc(a.code)} · ${esc(a.model || a.name)}</strong><span>${esc([a.zone, a.line].filter(Boolean).join(' · '))}</span>${badge(a.st.key, a.st.label)}</div></div>
       <div class="asset-kv">
-        <div><span>Disponibilité</span><b>${fmtPct(a.dispo, 1)}</b></div>
+        <div class="kv-serial"><span>N° de série</span><b>${esc(a.serial || '—')}</b></div>
         <div><span>Pannes</span><b>${fmtN(a.pannes)}</b></div>
         <div><span>Criticité</span><b style="font-size:13px">${critHtml(a.crit)}</b></div>
       </div>
@@ -647,9 +643,7 @@
       { label: 'Criticité', html: (a) => critHtml(a.crit), sortVal: (a) => CRIT_LEVEL[a.crit] || 0 },
       { label: 'N° de série', html: (a) => esc(a.serial || '—'), nw: true },
       { label: 'Compteur', n: true, html: (a) => (a.hours != null ? `${fmtN(a.hours)} h` : '—'), sortVal: (a) => a.hours },
-      { label: 'Disponibilité', n: true, html: (a) => fmtPct(a.dispo, 2), sortVal: (a) => a.dispo },
       { label: 'Pannes', n: true, html: (a) => fmtN(a.pannes), sortVal: (a) => a.pannes },
-      { label: 'Coût', n: true, html: (a) => fmtMoney(a.cost), sortVal: (a) => a.cost },
       { label: 'Maintenance annuelle', nw: true, html: (a) => (a.service && a.service.nextAnnual != null ? fmtD(a.service.nextAnnual) : '—'), sortVal: (a) => (a.service ? a.service.nextAnnual : null) },
     ];
     const html = `
@@ -693,12 +687,9 @@
     const causes = res.causes.slice(0, 10);
     const fam = res.families.slice(0, 10);
     const n80 = res.causes.findIndex((c) => c.cumPct >= 0.8) + 1;
-    const dispoT = ctx.kpi.dispo.target.obj;
-    const worstMonth = ctx.months.filter((m) => m.dispo != null).sort((a, b) => a.dispo - b.dispo)[0];
     const specs = [
       { id: 'f-causes', title: 'Pourquoi les appareils tombent en panne', sub: 'Causes des pannes correctives · 10 premières', kind: 'hbar', tall: true, labels: causes.map((c) => c.label), series: [{ label: 'Pannes', data: causes.map((c) => c.value), color: '--series-1' }], fmt: (v) => fmtN(v), extra: (i) => `Cumul : ${fmtPct(causes[i].cumPct, 0)} · arrêt ${fmtN(causes[i].downtime, 1)} h`, extraCols: { head: ['Cumul', 'Arrêt (h)'], row: (i) => [fmtPct(causes[i].cumPct, 0), fmtN(causes[i].downtime, 1)] }, insight: causes.length ? `<strong>${esc(causes[0].label)}</strong> est la première cause (${plural(causes[0].value, 'panne', 'pannes')}). ${plural(n80, 'cause regroupe', 'causes regroupent')} 80 % des pannes.` : '' },
       { id: 'f-fam', title: 'Quels modules sont concernés', sub: 'Pannes par sous-ensemble de l’appareil', kind: 'hbar', tall: true, labels: fam.map((c) => c.label), series: [{ label: 'Pannes', data: fam.map((c) => c.value), color: '--series-1' }], fmt: (v) => fmtN(v), insight: fam.length ? `Le module <strong>${esc(fam[0].label)}</strong> concentre le plus de pannes : vérifier le stock de pièces associées.` : '' },
-      { id: 'f-dispo', title: 'Disponibilité mois par mois', sub: `Ligne pointillée : objectif ${fmtPct(dispoT, 1)}`, kind: 'line', pct: true, catLabel: 'Mois', labels: ctx.months.map((m) => m.label), series: [{ label: 'Disponibilité', data: ctx.months.map((m) => m.dispo), color: '--series-1' }], target: { label: 'Objectif', value: dispoT }, fmt: (v) => fmtPct(v, 2), insight: worstMonth ? `Mois le plus difficile : <strong>${esc(worstMonth.label)}</strong> (${fmtPct(worstMonth.dispo, 2)}, ${plural(worstMonth.pannes, 'panne', 'pannes')}).` : '' },
       { id: 'f-crit', title: 'Pannes selon la criticité des appareils', sub: 'Les appareils critiques doivent tomber le moins possible en panne', kind: 'bar', catLabel: 'Criticité', labels: res.critData.map((c) => c.label), series: [{ label: 'Pannes', data: res.critData.map((c) => c.pannes), color: '--series-1' }], fmt: (v) => fmtN(v), extra: (i) => `Arrêt : ${fmtN(res.critData[i].downtime, 1)} h`, extraCols: { head: ['Arrêt (h)'], row: (i) => [fmtN(res.critData[i].downtime, 1)] } },
     ];
     const u = S.ui.pannes || (S.ui.pannes = { tab: null });
@@ -725,7 +716,7 @@
       <section class="card"><div class="card-b flush"><div class="mini-stats">
         ${miniStat(ctx, 'pannes', ctx.kpi.pannes.detail)}
         ${miniPlain('hourglass', 'Arrêt dû aux pannes', fmtN(res.fleet.reduce((a, e) => a + e.downtime, 0), 1), 'h', 'Heures d’immobilisation sur pannes')}
-        ${miniStat(ctx, 'mttr')}${miniStat(ctx, 'mtbf')}${miniStat(ctx, 'dispo')}
+        ${miniStat(ctx, 'mttr')}${miniStat(ctx, 'mtbf')}
       </div></div></section>
       <section class="card" aria-labelledby="log-t">
         <div class="card-h"><div><h2 id="log-t">Registre des pannes</h2><p>Cliquez sur une ligne pour mettre à jour le diagnostic ou la réparation</p></div>
@@ -733,7 +724,7 @@
         <div class="card-b flush" data-pannes-table>${dataTable({ id: 'pannesTable', caption: 'Registre des pannes', cols, rows: P, empty: u.tab === 'open' ? 'Aucune panne en cours : tous les appareils sont réparés.' : 'Aucune panne sur la période.', onRow: (p) => formPanne(p.uid), onAct: (a, p) => formPanne(p.uid) })}</div>
       </section>
       <div class="row cols-2">${chartCard(specs[0])}${chartCard(specs[1])}</div>
-      <div class="row cols-2">${chartCard(specs[2])}${chartCard(specs[3])}</div>`;
+      ${chartCard(specs[2])}`;
     return {
       html,
       mount() {
@@ -836,46 +827,6 @@
     return { html, mount() { wireTable('otTable', $('otSearch')); document.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { u.tab = b.dataset.tab; renderPage(true); })); } };
   }
 
-  function pageCosts(ctx) {
-    const { res } = ctx;
-    const m = ctx.months;
-    const tot = { mo: 0, parts: 0, other: 0, total: 0 };
-    m.forEach((x) => { tot.mo += x.mo; tot.parts += x.parts; tot.other += x.other; tot.total += x.cost; });
-    const inP = (s) => s != null && s >= res.from && s <= res.to;
-    const interv = S.data.interventions.filter((i) => inP(i.date) && scopeOK(i.code, i.zone) && norm(i.status) !== 'annulee');
-    const byType = {};
-    interv.forEach((i) => { const t = C.typeGroup(i.type); byType[t] = (byType[t] || 0) + (i.costTotal || 0); });
-    const types = Object.entries(byType).sort((a, b) => b[1] - a[1]);
-    const maxT = types.length ? types[0][1] : 1;
-    const corrCost = byType.Correctif || 0;
-    const perPanne = ctx.kpi.pannes.value ? corrCost / ctx.kpi.pannes.value : null;
-    const dev = S.data.params.devise;
-    const costs = res.costByEq.slice(0, 10);
-    const series3 = (src) => [
-      { label: 'Main-d’œuvre', data: src.map((x) => x.mo), color: '--series-1' },
-      { label: 'Pièces', data: src.map((x) => x.parts), color: '--series-2' },
-      { label: 'Autres (sous-traitance…)', data: src.map((x) => x.other), color: '--series-3' },
-    ].filter((s) => s.data.some((v) => v > 0));
-    const specs = [
-      { id: 'c-month', title: 'Dépenses mois par mois', sub: `En ${dev}, par nature de coût`, kind: 'bar', stacked: true, catLabel: 'Mois', labels: m.map((x) => x.label), series: series3(m), fmt: (v) => `${fmtN(v)} ${dev}`, footer: (i) => `Total : ${fmtN(m[i].cost)} ${dev}` },
-      { id: 'c-eq', title: 'Coût par appareil', sub: `10 appareils les plus coûteux, en ${dev}`, kind: 'hbar', stacked: true, tall: true, labels: costs.map((c) => c.label), series: series3(costs), fmt: (v) => `${fmtN(v)} ${dev}`, footer: (i) => `Total : ${fmtN(costs[i].total)} ${dev}`, insight: costs.length ? `<strong>${esc(costs[0].label)}</strong> coûte le plus cher (${fmtN(costs[0].total)} ${esc(dev)}), dont ${fmtPct(costs[0].parts / (costs[0].total || 1), 0)} en pièces.` : '' },
-    ];
-    const html = `
-      <section class="card"><div class="card-b flush"><div class="mini-stats">
-        ${miniStat(ctx, 'cout', 'Hors interventions annulées')}
-        ${miniPlain('hard-hat', 'Main-d’œuvre', fmtN(tot.mo), dev, fmtPct(tot.mo / (tot.total || 1), 0) + ' du total')}
-        ${miniPlain('package', 'Pièces', fmtN(tot.parts), dev, fmtPct(tot.parts / (tot.total || 1), 0) + ' du total')}
-        ${miniPlain('handshake', 'Sous-traitance et autres', fmtN(tot.other), dev, fmtPct(tot.other / (tot.total || 1), 0) + ' du total')}
-        ${miniPlain('receipt', 'Coût moyen d’une panne', fmtN(perPanne), dev, 'Coût correctif ÷ nombre de pannes')}
-      </div></div></section>
-      <div class="row cols-21">${chartCard(specs[0])}
-        <section class="card" aria-labelledby="ctype-t"><div class="card-h"><div><h2 id="ctype-t">Par type de maintenance</h2><p>Le préventif évite des pannes plus coûteuses</p></div></div>
-          <div class="card-b">${types.length ? `<ol class="rank">${types.map(([t, v]) => `<li><span class="lbl">${esc(t)}</span><span class="val">${fmtN(v)} ${esc(dev)}</span><span class="bar"><i style="width:${(v / maxT) * 100}%"></i></span></li>`).join('')}</ol>` : `<div class="empty">Aucune dépense.</div>`}</div></section>
-      </div>
-      ${chartCard(specs[1])}`;
-    return { html, mount() { specs.forEach(mountChart); } };
-  }
-
   function pageClients(ctx) {
     const { res } = ctx;
     const rows = S.data.clients.map((c) => {
@@ -887,7 +838,7 @@
       const late = r ? r.prevLate.length : 0;
       const ended = c.contractEnd != null && c.contractEnd < ctx.ref;
       const soon = c.contractEnd != null && !ended && c.contractEnd <= ctx.ref + 60;
-      return Object.assign({}, c, { nSvc: zones.length, n: eqs.length, openP, late, pannes: k ? k.pannes.value : 0, dispo: k ? k.dispo.value : null, ended, soon });
+      return Object.assign({}, c, { nSvc: zones.length, n: eqs.length, openP, late, pannes: k ? k.pannes.value : 0, ended, soon });
     });
     const contractBadge = (r) => (!r.contract ? '<span class="muted">—</span>'
       : `${esc(r.contract)}<span class="sub">${r.contractEnd == null ? 'Sans échéance' : r.ended ? `<span style="color:var(--bad-fg)">Échu le ${fmtD(r.contractEnd)}</span>` : r.soon ? `<span style="color:var(--warn-fg)">Fin le ${fmtD(r.contractEnd)}</span>` : `Jusqu’au ${fmtD(r.contractEnd)}`}</span>`);
@@ -898,7 +849,6 @@
       { label: 'Services', n: true, html: (r) => fmtN(r.nSvc), sortVal: (r) => r.nSvc },
       { label: 'Appareils', n: true, html: (r) => fmtN(r.n), sortVal: (r) => r.n },
       { label: 'État', html: (r) => (r.openP ? badge('bad', plural(r.openP, 'panne en cours', 'pannes en cours')) : r.late ? badge('warn', plural(r.late, 'maintenance en retard', 'maintenances en retard')) : badge('good', 'À jour')), sortVal: (r) => r.openP * 100 + r.late },
-      { label: 'Disponibilité', n: true, html: (r) => fmtPct(r.dispo, 2), sortVal: (r) => r.dispo },
       { label: 'Actions', sort: false, html: (r) => `<div class="row-acts"><button type="button" class="btn sm ghost" data-act="view" aria-label="Voir le tableau de bord de ${esc(r.name)}">${icon('layout-dashboard')}Voir</button><button type="button" class="icon-btn sm" data-act="edit" aria-label="Modifier ${esc(r.name)}">${icon('pencil')}</button></div>` },
     ];
     const ending = rows.filter((r) => r.ended || r.soon);
@@ -925,7 +875,7 @@
       const cl = S.data.clients.find((c) => c.name === s.client);
       const k = Object.fromEntries(r.kpis.map((x) => [x.key, x]));
       const down = ctx.assets.filter((a) => a.zone === s.name && a.st.key === 'bad').length;
-      return Object.assign({}, s, { n: eqs.length, down, pannes: k.pannes.value, dispo: k.dispo.value, cost: k.cout.value, city: cl ? cl.city : '' });
+      return Object.assign({}, s, { n: eqs.length, down, pannes: k.pannes.value, city: cl ? cl.city : '' });
     });
     const withDown = rows.filter((r) => r.down).length;
     const cols = [
@@ -936,7 +886,6 @@
       { label: 'Appareils', n: true, html: (r) => fmtN(r.n), sortVal: (r) => r.n },
       { label: 'En réparation', html: (r) => (r.down ? badge('bad', plural(r.down, 'appareil', 'appareils')) : badge('good', 'Aucun')), sortVal: (r) => r.down },
       { label: 'Pannes', n: true, html: (r) => fmtN(r.pannes), sortVal: (r) => r.pannes },
-      { label: 'Disponibilité', n: true, html: (r) => fmtPct(r.dispo, 2), sortVal: (r) => r.dispo },
       { label: 'Actions', sort: false, html: (r) => `<div class="row-acts"><button type="button" class="btn sm ghost" data-act="view">${icon('stethoscope')}Appareils</button><button type="button" class="icon-btn sm" data-act="edit" aria-label="Modifier ${esc(r.name)}">${icon('pencil')}</button></div>` },
     ];
     const html = `
@@ -967,15 +916,12 @@
       return Object.assign({}, p, { qty: u ? u.qty : 0, cost: u ? u.cost : 0, eqs: u ? u.eqs : [], last: u ? u.last : null, out, low });
     }).sort((a, b) => (b.out - a.out) || (b.low - a.low) || b.qty - a.qty || a.ref.localeCompare(b.ref));
     const toOrder = rows.filter((r) => r.out || r.low);
-    const stockValue = rows.reduce((a, r) => a + (r.stock || 0) * (r.price || 0), 0);
     const qty = ctx.res.parts.reduce((a, p) => a + p.qty, 0);
-    const cost = ctx.res.parts.reduce((a, p) => a + p.cost, 0);
     const top = ctx.res.parts.slice(0, 10);
-    const dev = S.data.params.devise;
     const spec = {
       id: 'parts-top', title: 'Pièces les plus remplacées', sub: 'Sur la période · utile pour dimensionner le stock minimum', kind: 'hbar', tall: true,
       labels: top.map((p) => p.label || p.ref), series: [{ label: 'Remplacements', data: top.map((p) => p.qty), color: '--series-1' }],
-      fmt: (v) => fmtN(v), extra: (i) => `${top[i].ref ? `Réf. ${top[i].ref} · ` : ''}coût ${fmtMoney(top[i].cost)}`, extraCols: { head: ['Coût'], row: (i) => [fmtMoney(top[i].cost)] },
+      fmt: (v) => fmtN(v), extra: (i) => (top[i].ref ? `Réf. ${top[i].ref}` : ''),
     };
     const stockHtml = (r) => (r.stock == null ? '<span class="muted">Non suivi</span>'
       : r.out ? badge('bad', 'Rupture') : r.low ? badge('warn', `${fmtN(r.stock)} · à commander`) : `<strong>${fmtN(r.stock)}</strong>`) + (r.stockMin != null ? `<span class="sub">minimum ${fmtN(r.stockMin)}</span>` : '');
@@ -983,7 +929,6 @@
       { label: 'Référence', nw: true, html: (r) => `<span class="tag">${esc(r.ref)}</span>`, sortVal: (r) => r.ref },
       { label: 'Désignation', wide: true, html: (r) => `<strong>${esc(r.name || '—')}</strong><span class="sub">${esc([r.category, r.models, r.supplier].filter(Boolean).join(' · '))}</span>`, sortVal: (r) => r.name },
       { label: 'Stock', html: stockHtml, sortVal: (r) => (r.stock == null ? null : r.out ? -2 : r.low ? -1 : r.stock) },
-      { label: 'Prix unitaire', n: true, html: (r) => fmtMoney(r.price), sortVal: (r) => r.price },
       { label: 'Remplacements', n: true, html: (r) => fmtN(r.qty), sortVal: (r) => r.qty },
       { label: 'Appareils concernés', html: (r) => (r.eqs.length ? r.eqs.map((c) => `<a href="#/equipements/${encodeURIComponent(c)}">${esc(c)}</a>`).join(', ') : '<span class="muted">—</span>'), sortVal: (r) => r.eqs.length },
       { label: '', sort: false, html: (r) => `<button type="button" class="icon-btn sm" data-act="edit" aria-label="Modifier ${esc(r.ref)}">${icon('pencil')}</button>` },
@@ -992,8 +937,7 @@
       <section class="card"><div class="card-b flush"><div class="mini-stats">
         ${miniPlain('tags', 'Références au catalogue', fmtN(rows.length), '', 'Pièces et composants suivis')}
         ${miniPlain('package-x', 'À commander', `<span style="color:var(${toOrder.length ? '--bad-fg' : '--text'})">${fmtN(toOrder.length)}</span>`, '', 'En rupture ou sous le stock minimum')}
-        ${miniPlain('warehouse', 'Valeur du stock', fmtN(stockValue), dev, 'Quantité × prix unitaire')}
-        ${miniPlain('package', 'Pièces remplacées', fmtN(qty), '', `Sur la période · ${fmtMoney(cost)}`)}
+        ${miniPlain('package', 'Pièces remplacées', fmtN(qty), '', 'Sur la période')}
       </div></div></section>
       ${toOrder.length ? `<div class="notice warn">${icon('package-x')}<div><strong>À commander :</strong> ${toOrder.map((r) => `${esc(r.name)} (${esc(r.ref)}, ${r.out ? 'rupture' : `${fmtN(r.stock)} en stock`})`).join(' · ')}</div></div>` : ''}
       <section class="card" aria-labelledby="parts-t">
@@ -1050,41 +994,6 @@
     return { html, mount() { mountChart(spec); wireTable('teamTable', $('teamSearch')); $('addMember').onclick = () => formMember(null); } };
   }
 
-  function pageGuide() {
-    const R = C.LEON_REFERENCE;
-    const icons = ['calendar-check', 'calendar-range', 'calendar-cog', 'gauge', 'flask-conical'];
-    const gloss = [
-      ['Disponibilité', 'Part du temps où l’appareil pouvait être utilisé. 99 % sur un mois ≈ 1 heure d’arrêt pour 100 heures d’utilisation prévues.'],
-      ['MTBF (temps moyen entre pannes)', 'Durée moyenne de bon fonctionnement entre deux pannes. Plus il est élevé, plus l’appareil est fiable.'],
-      ['MTTR (temps moyen de réparation)', 'Durée moyenne d’un dépannage, de la prise en charge à la remise en service.'],
-      ['STC / CST', 'Contrôle de sécurité technique : vérification réglementaire annuelle (sécurité mécanique, électrique et fonctionnelle), consignée dans le registre du dispositif médical.'],
-      ['Autotest', 'Test automatique d’environ 5 minutes lancé à chaque mise sous tension. « Test Not OK » = panne à diagnostiquer.'],
-      ['Maintenance préventive', 'Opérations planifiées (maintenance annuelle, révisions) pour éviter les pannes.'],
-      ['Maintenance corrective', 'Intervention après une panne pour remettre l’appareil en état, suivie d’une recalibration et d’un autotest complet.'],
-      ['Ordre de travail (OT)', 'Demande d’intervention : quoi faire, sur quel appareil, par qui et pour quand. Créé automatiquement à chaque panne déclarée.'],
-      ['Criticité', 'Importance de l’appareil pour l’activité : un appareil « Critique » doit être réparé en priorité.'],
-    ];
-    const axis = (name, n) => {
-      const d = C.DIAG[name];
-      return `<section class="card diag" aria-labelledby="ax${n}-t"><div class="card-h"><div><h2 id="ax${n}-t"><span class="diag-ico">${icon(d.icon)}</span>Axe ${n} : ${esc(name)}</h2><p>${esc(d.intro)}</p></div></div>
-        <div class="card-b"><h3 class="mini-h">Symptômes typiques</h3><div class="chips">${d.symptoms.map((s) => `<span class="chip">${esc(s)}</span>`).join('')}</div>
-          <h3 class="mini-h">Démarche</h3><ol class="steps">${d.steps.map((s) => `<li>${esc(s)}</li>`).join('')}<li class="final">${icon('shield-check')}Recalibration puis autotest complet avant remise en service</li></ol>
-          ${n === 1 ? `<p class="muted small">Causes racines fréquentes : ${esc(C.ROOT_CAUSES.join(', ').toLowerCase())}.</p>` : ''}</div></section>`;
-    };
-    const html = `
-      <div class="row cols-12">
-        <section class="card" aria-labelledby="int-t"><div class="card-h"><div><h2 id="int-t">Calendrier de maintenance</h2><p>Intervalles imposés par le constructeur</p></div></div>
-          <div class="card-b"><ol class="timeline">${R.intervals.map((r, i) => `<li><span class="t-ico">${icon(icons[i] || 'calendar')}</span><div><h3>${esc(r[0])}</h3><p>${esc(r[1])}</p><span class="who">${icon('user-check')}${esc(r[2])}</span></div></li>`).join('')}</ol></div></section>
-        <section class="card" aria-labelledby="proto-t"><div class="card-h"><div><h2 id="proto-t">Protocole de maintenance annuelle</h2><p>Les points à valider dans le formulaire « Valider la maintenance »</p></div><a class="btn ghost sm" href="#/preventif">Voir le plan${icon('arrow-right')}</a></div>
-          <div class="card-b"><div class="proto">${C.ANNUAL_PROTOCOL.map((g) => `<div class="proto-step"><h3>${esc(g.title)}</h3><ul>${g.items.map((it) => `<li>${icon('check')}${esc(it)}</li>`).join('')}</ul></div>`).join('')}</div></div></section>
-      </div>
-      <h2 class="section-h">Diagnostic des pannes (maintenance corrective)</h2>
-      <div class="row cols-2">${axis('Autotest au démarrage', 1)}${axis('Panne de ventilation', 2)}</div>
-      <section class="card" aria-labelledby="gl-t"><div class="card-h"><div><h2 id="gl-t">Lexique</h2><p>Les termes utilisés dans l’application, en clair</p></div></div>
-        <div class="card-b"><dl class="glossary">${gloss.map(([t, d]) => `<div class="gloss"><dt>${esc(t)}</dt><dd>${esc(d)}</dd></div>`).join('')}</dl></div></section>`;
-    return { html, mount() {} };
-  }
-
   function pageData(ctx) {
     const rep = S.report;
     const names = { equipements: 'Liste des équipements', pannes: 'Registre des pannes', interventions: 'Historique des interventions', preventif: 'Plan préventif', ot: 'Ordres de travail', services: 'Services', equipe: 'Équipe', pieces: 'Pièces et stock' };
@@ -1114,13 +1023,12 @@
               <dt>Tâches préventives</dt><dd>${fmtN(S.data.preventif.length)}</dd>
               <dt>Ordres de travail</dt><dd>${fmtN(S.data.ot.length)}</dd>
               <dt>Services · équipe · pièces</dt><dd>${fmtN(S.data.services.length)} · ${fmtN(S.data.equipe.length)} · ${fmtN(S.data.pieces.length)}</dd>
-              <dt>Devise · taux horaire</dt><dd>${esc(P.devise)} · ${fmtN(St.hourlyRate(S.data))} ${esc(P.devise)}/h</dd>
               <dt>Jours d’exploitation / semaine</dt><dd>${fmtN(P.joursSem)}</dd>
             </dl>
             <div class="btn-row">
               <button class="btn primary" type="button" id="dlExport">${icon('file-down')}Exporter en Excel</button>
               <button class="btn" type="button" id="editParams">${icon('settings')}Paramètres</button>
-              <button class="btn" type="button" id="dlDemo">${icon('rotate-ccw')}Données d’exemple</button>
+              <button class="btn" type="button" id="dlDemo">${icon('rotate-ccw')}Données du carnet H.B.</button>
               <button class="btn danger-ghost" type="button" id="newBase">${icon('database')}Nouvelle base vide</button>
             </div>
           </div></section>
@@ -1134,7 +1042,7 @@
           </div></section>
       </div>
       <section class="card" aria-labelledby="obj-t"><div class="card-h"><div><h2 id="obj-t">Objectifs et seuils</h2><p>Définis dans la feuille Paramètres du fichier Excel (vert = objectif atteint, orange = entre objectif et seuil, rouge = au-delà du seuil)</p></div></div>
-        <div class="card-b flush">${dataTable({ id: 'objTable', caption: 'Objectifs et seuils', cols: tcols, rows: ctx.res.kpis })}</div></section>`;
+        <div class="card-b flush">${dataTable({ id: 'objTable', caption: 'Objectifs et seuils', cols: tcols, rows: ctx.res.kpis.filter((k) => k.key !== 'dispo' && k.key !== 'cout') })}</div></section>`;
     return {
       html,
       mount() {
@@ -1143,8 +1051,8 @@
         $('dlExport').onclick = () => XLSX.writeFile(C.buildWorkbook(XLSX, S.data), `gmao_leon_${isoFromSerial(C.todaySerial())}.xlsx`);
         $('editParams').onclick = formParams;
         $('dlDemo').onclick = async () => {
-          if (S.data.meta.edited && !(await F.confirm({ title: 'Recharger les données d’exemple ?', text: 'La base actuelle et vos saisies seront remplacées par les données d’exemple. Exportez-la d’abord si vous voulez la garder.', confirmLabel: 'Recharger', danger: true }))) return;
-          loadDemo(); toast('Données d’exemple rechargées.');
+          if (S.data.meta.edited && !(await F.confirm({ title: 'Recharger les données du carnet H.B. ?', text: 'La base actuelle et vos saisies seront remplacées par les données du carnet H.B. Exportez-la d’abord si vous voulez la garder.', confirmLabel: 'Recharger', danger: true }))) return;
+          loadDemo(); toast('Données du carnet H.B. rechargées.');
         };
         $('newBase').onclick = async () => {
           if (!(await F.confirm({ title: 'Créer une base vide ?', text: 'Toutes les données actuelles seront effacées de ce navigateur. Exportez-les d’abord si vous voulez les garder. Vous pourrez ensuite ajouter vos services, votre équipe, vos pièces et vos appareils.', confirmLabel: 'Effacer et repartir de zéro', danger: true }))) return;
@@ -1271,7 +1179,7 @@
       },
       onDelete: p ? () => { St.deletePanne(S.data, uid); commit(`Panne ${p.id} supprimée.`); } : null,
       deleteTitle: 'Supprimer cette panne ?',
-      deleteText: 'La panne, son ordre de travail et sa ligne de coût seront supprimés. La pièce utilisée est remise en stock.',
+      deleteText: 'La panne, son ordre de travail et sa ligne d’intervention seront supprimés. La pièce utilisée est remise en stock.',
       onClosed: () => { if (S.route.page === 'pannes' && S.route.param) history.replaceState(null, '', '#/pannes'); S.route = parseRoute(); },
     });
   }
@@ -1303,7 +1211,7 @@
           { name: 'resp', label: 'Technicien référent', type: 'select', options: memberOptions(v.resp), placeholder: 'Aucun' },
         ] },
         { legend: 'Exploitation', icon: 'gauge', fields: [
-          { name: 'hpd', label: 'Temps d’utilisation prévu', unit: 'h / jour', type: 'number', required: true, help: 'Nécessaire au calcul de la disponibilité et du MTBF.' },
+          { name: 'hpd', label: 'Temps d’utilisation prévu', unit: 'h / jour', type: 'number', required: true, help: 'Nécessaire au calcul du MTBF.' },
           { name: 'hours', label: 'Compteur horaire', unit: 'h', type: 'number' },
           { name: 'lastService', label: 'Dernière maintenance annuelle', type: 'date', help: 'La prochaine échéance est calculée à 12 mois.' },
         ] },
@@ -1429,7 +1337,6 @@
   const PART_CATS = ['Kit de maintenance', 'Capteur', 'Cellule O2 / FiO2', 'Membrane / joint', 'Filtre', 'Électrovanne', 'Module électronique', 'Batterie', 'Absorbeur CO2', 'Consommable', 'Autre'];
   function formPart(uid) {
     const p = uid ? S.data.pieces.find((x) => x.uid === uid) : null;
-    const dev = S.data.params.devise;
     F.open({
       title: p ? `Modifier ${p.ref}` : 'Ajouter une pièce',
       subtitle: 'Pièce de rechange ou composant du catalogue',
@@ -1442,7 +1349,6 @@
           { name: 'category', label: 'Catégorie', list: uniqSorted(PART_CATS.concat(S.data.pieces.map((x) => x.category))) },
           { name: 'models', label: 'Modèles compatibles', list: ['leon plus', 'leon plus, leon', 'leon plus, leon, leon mri'] },
           { name: 'supplier', label: 'Fournisseur' },
-          { name: 'price', label: 'Prix unitaire', unit: dev, type: 'number' },
         ] },
         { legend: 'Stock', icon: 'warehouse', hint: 'Le stock diminue automatiquement quand la pièce est utilisée dans une panne ou une maintenance.', fields: [
           { name: 'stock', label: 'Quantité en stock', type: 'number', min: 0 },
@@ -1555,13 +1461,11 @@
     const P = S.data.params;
     F.open({
       title: 'Paramètres',
-      subtitle: 'Utilisés pour les calculs de coûts et de disponibilité',
+      subtitle: 'Utilisés pour les calculs des indicateurs',
       icon: 'settings',
       values: { devise: P.devise, joursSem: P.joursSem, rate: St.hourlyRate(S.data) },
       sections: [{ legend: 'Calculs', icon: 'calculator', fields: [
-        { name: 'devise', label: 'Devise', required: true, placeholder: 'TND' },
         { name: 'joursSem', label: 'Jours d’exploitation par semaine', type: 'number', required: true, min: 1, max: 7 },
-        { name: 'rate', label: 'Taux horaire de main-d’œuvre', unit: `${P.devise} / h`, type: 'number', help: 'Sert à chiffrer les pannes et maintenances saisies dans l’application.' },
       ] }],
       onSave(val) { St.saveParams(S.data, val); commit('Paramètres enregistrés.'); },
     });
@@ -1597,10 +1501,9 @@
       <div class="sheet-body">
         ${ots.length ? `<div class="notice warn">${icon('wrench')}<div><strong>${plural(ots.length, 'ordre de travail ouvert', 'ordres de travail ouverts')}</strong><br>${ots.map((o) => `${esc(o.id)} · ${esc(o.desc)} · ${esc(o.status)}${o.planned != null ? ` (prévu le ${fmtD(o.planned)})` : ''}`).join('<br>')}</div></div>` : ''}
         <section class="card"><div class="sheet-kpis mini-stats">
-          ${miniPlain('activity', 'Disponibilité', a ? fmtPct(a.dispo, 2).replace(' %', '') : '—', '%', 'Sur la période')}
           ${miniPlain('triangle-alert', 'Pannes', a ? fmtN(a.pannes) : '—', '', 'Sur la période')}
           ${miniPlain('timer', 'MTBF', a ? fmtN(a.mtbf) : '—', 'h', 'Entre deux pannes')}
-          ${miniPlain('wallet', 'Coût', a ? fmtN(a.cost) : '—', S.data.params.devise, 'Sur la période')}
+          ${miniPlain('hourglass', 'Arrêt', a ? fmtN(a.downtime, 1) : '—', 'h', 'Sur la période')}
         </div></section>
         ${s ? `<div class="sheet-section"><h3>Échéances constructeur</h3><div class="due-cards">
           <div class="card due"><span class="k">Maintenance annuelle + STC</span><span class="v">${fmtD(s.nextAnnual)}</span>${dueAnnual}<span class="h">${s.lastAnnual != null ? `Dernière réalisée le ${fmtD(s.lastAnnual)}` : 'Aucune maintenance annuelle enregistrée'}</span></div>
@@ -1608,7 +1511,7 @@
         </div></div>` : ''}
         <div class="sheet-section"><h3>Prochaines tâches préventives</h3><section class="card">${upcoming.length ? `<ul class="feed">${upcoming.map((t) => `<li><span class="d">${fmtD(t.due)}</span><div><strong>${esc(t.op)}</strong><span class="sub">${esc(t.freq || '')}${t.resp ? ` · ${esc(t.resp)}` : ''}</span></div><span class="r">${t.due < ref ? badge('bad', 'En retard') : badge('info', `J-${t.due - ref}`)}<button class="btn sm" type="button" data-record="${esc(t.uid)}">Valider</button></span></li>`).join('')}</ul>` : `<div class="empty">Aucune tâche planifiée.</div>`}</section></div>
         <div class="sheet-section"><h3>Historique des pannes</h3><section class="card">${pannes.length ? `<ul class="feed">${pannes.slice(0, 8).map((p) => `<li><span class="d">${fmtD(p.date)}</span><div><button type="button" class="link-btn" data-panne="${esc(p.uid)}"><strong>${esc(p.desc)}</strong></button><span class="sub">${esc(p.cause)}${p.alarm ? ` · alarme ${esc(p.alarm)}` : ''}${p.resp ? ` · ${esc(p.resp)}` : ''}</span></div><span class="r">${St.isOpenPanne(p) ? PANNE_BADGE(p) : `${fmtN(p.downtime, 1)} h`}</span></li>`).join('')}</ul>${pannes.length > 8 ? `<div class="table-foot">${plural(pannes.length - 8, 'autre panne', 'autres pannes')} dans le registre</div>` : ''}` : `<div class="empty">${icon('circle-check')}Aucune panne enregistrée.</div>`}</section></div>
-        <div class="sheet-section"><h3>Pièces remplacées</h3><section class="card">${inter.length ? `<ul class="feed">${inter.slice(0, 8).map((i) => `<li><span class="d">${fmtD(i.date)}</span><div><strong>${esc(i.parts || i.partRef)}</strong><span class="sub">${i.partRef ? `Réf. ${esc(i.partRef)} · ` : ''}${esc(C.typeGroup(i.type))}</span></div><span class="r">${fmtMoney(i.costParts)}</span></li>`).join('')}</ul>` : `<div class="empty">Aucune pièce enregistrée.</div>`}</section></div>
+        <div class="sheet-section"><h3>Pièces remplacées</h3><section class="card">${inter.length ? `<ul class="feed">${inter.slice(0, 8).map((i) => `<li><span class="d">${fmtD(i.date)}</span><div><strong>${esc(i.parts || i.partRef)}</strong><span class="sub">${i.partRef ? `Réf. ${esc(i.partRef)} · ` : ''}${esc(C.typeGroup(i.type))}</span></div></li>`).join('')}</ul>` : `<div class="empty">Aucune pièce enregistrée.</div>`}</section></div>
       </div>`;
   }
 
