@@ -43,9 +43,9 @@
       ]
     },
     {
-      id: 'melangeur', title: 'Mélangeur de gaz frais / mélangeur de gaz propulseur',
-      keys: ['melangeur', 'melangeur de gaz', 'melangeur de gaz frais', 'melangeur de gaz propulseur', 'propulseur', 'gaz frais', 'blender', 'fresh gas', 'flow out of permissible', 'debit gaz frais', 'gaz vecteur', 'air n2o'],
-      history: [['07/10/2026', 'HUL30907810 — mélangeur de gaz frais (valve bypass)'], ['18/07/2026', 'HUL30907834 — mélangeur de gaz propulseur (couvercle)']],
+      id: 'melangeur', title: 'Mélangeur de gaz frais',
+      keys: ['melangeur', 'melangeur de gaz', 'melangeur de gaz frais', 'gaz frais', 'blender', 'fresh gas', 'flow out of permissible', 'debit gaz frais', 'gaz vecteur', 'air n2o'],
+      history: [['07/10/2026', 'HUL30907810 — valve bypass']],
       symptom: 'Échec du test système « Fresh gas blender: Flow out of permissible range » ou « AIR and N2O not available » ; boutons AIR / N2O et débit grisés : seul l\u2019O2 de secours reste disponible.',
       cause: 'Valve du mélangeur défaillante, fuite (dosage O2 de secours non étanche), pression d\u2019alimentation trop basse ou occlusion dans la branche gaz frais.',
       steps: [
@@ -61,17 +61,17 @@
       ]
     },
     {
-      id: 'couvercle', title: 'Couvercle — mélangeur de gaz propulseur',
-      keys: ['couvercle', 'capot', 'lid', 'fissure', 'clip'],
+      id: 'couvercle', title: 'Mélangeur de gaz propulseur — couvercle du boîtier',
+      keys: ['couvercle', 'capot', 'boitier', 'melangeur de gaz propulseur', 'gaz propulseur', 'propulseur', 'drive gas'],
       history: [['18/07/2026', 'HUL30907834']],
-      symptom: 'Couvercle cassé ou fissuré, ce qui crée une fuite et un échec du test d’étanchéité.',
-      cause: 'Couvercle endommagé (choc, usure des clips) ou joint défectueux.',
+      symptom: 'Couvercle du boîtier du mélangeur de gaz propulseur endommagé ; échec du test système (Respi › Ctrl gaz propulseur rouge ou « pressure rise at zero flow »).',
+      cause: 'Couvercle du boîtier endommagé (choc, déformation, vis ou filetages abîmés).',
       steps: [
-        'Inspection visuelle du couvercle (fissure, clips cassés).',
         'Mettre hors tension et couper les gaz.',
-        'Démonter le couvercle endommagé.',
-        'Nettoyer la surface d’appui et contrôler le joint.',
-        'Monter le couvercle neuf (joint neuf si nécessaire).',
+        'Repérer le boîtier en aluminium du mélangeur de gaz propulseur et inspecter le couvercle.',
+        'Dévisser et déposer le couvercle endommagé.',
+        'Contrôler la carte et le câble nappe.',
+        'Monter le couvercle neuf et serrer toutes les vis.',
         'Lancer le test système (étanchéité / compliance).',
         'Valider et remettre en service.'
       ]
@@ -141,7 +141,7 @@
     },
     {
       id: 'module', title: 'Réparation du module patient (LM Patientmodul)',
-      keys: ['module patient', 'module', 'patient', 'patientmodul', 'peep', 'membrane', 'valve inspiratoire', 'valve expiratoire', 'fuite', 'soufflet'],
+      keys: ['module patient', 'module', 'patient', 'patientmodul', 'peep', 'membrane', 'valve inspiratoire', 'valve expiratoire', 'fuite', 'soufflet', 'perte de pression', 'pression non atteinte', 'etancheite', 'leak', 'compliance'],
       history: [['11/09/2026', 'HUL32010598']],
       symptom: 'Échec du test système (fuite, valves inspiratoire / expiratoire, valve PEEP), ou pressions et volumes incorrects.',
       cause: 'Membranes de valves usées ou déchirées, joints non étanches, connecteurs endommagés.',
@@ -213,12 +213,38 @@
     return s;
   }
 
+  // ---------- liens vers le module « Guides de réparation » (guides.js) ----------
+  const GG = () => window.GMGuides || null;
+  const guideOf = (id) => (window.GMMedia && window.GMMedia.guides[id]) || null;
+  const indList = (ids) => ids.map((id) => (GG() ? GG().indLabel(id) : id)).map(esc).join(', ');
+  const guideLink = (id, label) => `<a class="btn primary cb-guide-btn" href="#/guides/${encodeURIComponent(id)}"><i data-lucide="book-open-check" aria-hidden="true"></i>${esc(label || 'Ouvrir le guide illustré')}</a>`;
+
+  function testAnswer() {
+    return '<p class="cb-title">Écran du test système</p>' +
+      '<p><b>Vert</b> : test réussi. <b>Jaune</b> : appareil utilisable, défaut à corriger. <b>Rouge</b> : panne non résolue, ne pas remettre en service.</p>' +
+      '<p>Une panne est résolue quand, après réparation, ses voyants sont verts et que « Test complet › Accepté en dernier » affiche la date du jour.</p>' +
+      '<p><a class="btn primary cb-guide-btn" href="#/guides"><i data-lucide="monitor-check" aria-hidden="true"></i>Ouvrir le diagnostic par l’écran de test</a></p>' +
+      '<p class="cb-meta">Reproduisez les voyants de la machine : le guide adapté s’affiche.</p>';
+  }
+
+  // panne enregistrée (texte libre) → guide le plus proche
+  function resolvedWhen(p) {
+    const m = GG() && GG().match([p.desc, p.cause, p.alarm, p.family].filter(Boolean).join(' '))[0];
+    const g = m && guideOf(m.id);
+    if (!g) return '<br><span class="cb-meta">Résolue quand le test système complet passe (voyants verts, date du jour).</span>';
+    return `<br><span class="cb-meta">Résolue quand ${indList(g.verify)} ${g.verify.length > 1 ? 'sont verts' : 'est vert'} au test système · </span><a class="cb-link" href="#/guides/${encodeURIComponent(m.id)}">guide</a>`;
+  }
+
   function entryHtml(e, w) {
     const all = !w.steps && !w.cause && !w.symptom && !w.history;
     let h = `<p class="cb-title">${esc(e.title)}</p>`;
     if (all || w.symptom) h += `<p><b>${e.symptomLabel || 'Symptôme'} :</b> ${esc(e.symptom)}</p>`;
     if (e.cause && (all || w.cause)) h += `<p><b>Cause :</b> ${esc(e.cause)}</p>`;
-    if (all || w.steps) h += '<p><b>Étapes :</b></p><ol>' + e.steps.map((s) => `<li>${esc(s)}</li>`).join('') + '</ol>';
+    const guide = guideOf(e.id);
+    if (guide) {
+      h += `<p>${guideLink(e.id, `Ouvrir le guide illustré (${guide.steps.length} étapes)`)}</p>`;
+      h += `<p class="cb-meta">Panne résolue quand ${indList(guide.verify)} ${guide.verify.length > 1 ? 'sont verts' : 'est vert'} au test système.</p>`;
+    } else if (all || w.steps) h += '<p><b>Étapes :</b></p><ol>' + e.steps.map((s) => `<li>${esc(s)}</li>`).join('') + '</ol>';
     if (all || w.history) h += '<p class="cb-meta">Historique : ' + e.history.map(([d, sn]) => `${esc(d)} — ${esc(sn)}`).join(' · ') + '</p>';
     return h;
   }
@@ -253,7 +279,7 @@
 
     if (open.length) {
       h += `<div class="cb-alert bad"><b>${open.length === 1 ? '1 panne non résolue' : `${open.length} pannes non résolues`}</b><ul>` +
-        open.map((p) => `<li>${esc(fmtD(p.date))} — ${esc(p.desc || p.cause || 'Panne')} <span class="cb-st">${esc(p.status || 'Ouverte')}</span>${p.alarm ? `<br><span class="cb-meta">Alarme : ${esc(p.alarm)}</span>` : ''}</li>`).join('') +
+        open.map((p) => `<li>${esc(fmtD(p.date))} — ${esc(p.desc || p.cause || 'Panne')} <span class="cb-st">${esc(p.status || 'Ouverte')}</span>${p.alarm ? `<br><span class="cb-meta">Alarme : ${esc(p.alarm)}</span>` : ''}${resolvedWhen(p)}</li>`).join('') +
         '</ul></div>';
     } else {
       h += '<div class="cb-alert good"><b>Aucune panne en cours</b> : toutes les pannes de cet appareil sont résolues.</div>';
@@ -313,7 +339,7 @@
     if (!open.length) return '<div class="cb-alert good"><b>Aucune panne non résolue</b> sur l’ensemble du parc.</div>';
     const serial = (code) => { const e = D.equipements.find((x) => x.code === code); return (e && e.serial) || code; };
     return `<div class="cb-alert bad"><b>${open.length === 1 ? '1 panne non résolue' : `${open.length} pannes non résolues`}</b><ul>` +
-      open.map((p) => `<li>${esc(fmtD(p.date))} — <button type="button" class="cb-link" data-q="${esc(serial(p.code))}">${esc(serial(p.code))}</button> — ${esc(p.desc || p.cause || 'Panne')} <span class="cb-st">${esc(p.status || 'Ouverte')}</span></li>`).join('') +
+      open.map((p) => `<li>${esc(fmtD(p.date))} — <button type="button" class="cb-link" data-q="${esc(serial(p.code))}">${esc(serial(p.code))}</button> — ${esc(p.desc || p.cause || 'Panne')} <span class="cb-st">${esc(p.status || 'Ouverte')}</span>${resolvedWhen(p)}</li>`).join('') +
       '</ul></div>';
   }
 
@@ -335,6 +361,7 @@
     if (/\b(non resolue?s?|pas (encore )?resolue?s?|en cours|ouvertes?|pannes? actives?)\b/.test(q)) { const o = openPannesAll(); if (o) return o; }
 
     for (const g of GENERAL.slice(0, 3)) if (g.keys.some((k) => q.includes(norm(k)))) return g.html;
+    if (/(test systeme|test syst|auto ?test|voyants?|feux?|indicateurs?|ecran de test|ecran du test|traffic light)/.test(q) && !KB.some((e) => scoreEntry(e, q) >= 2)) return testAnswer();
 
     const ranked = KB.map((e) => [scoreEntry(e, q), e]).filter(([s]) => s > 0).sort((a, b) => b[0] - a[0]);
     if (ranked.length) {
@@ -350,7 +377,7 @@
   }
 
   // ---------- interface ----------
-  const SUGGESTIONS = ['Pannes non résolues', 'Maintenances préventives suivantes', 'Liste des pannes', 'Mélangeur de gaz frais', 'Étapes changement batteries', 'Cellule O2 : symptômes', 'Fréquence maintenance préventive', 'Panne la plus fréquente'];
+  const SUGGESTIONS = [{ label: 'Guides de réparation', href: '#/guides' }, 'Voyants du test système', 'Pannes non résolues', 'Maintenances préventives suivantes', 'Liste des pannes', 'Mélangeur de gaz frais', 'Étapes changement batteries', 'Cellule O2 : symptômes', 'Fréquence maintenance préventive', 'Panne la plus fréquente'];
 
   function build() {
     const fab = document.createElement('button');
@@ -383,7 +410,8 @@
 
     SUGGESTIONS.forEach((s) => {
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'cb-chip'; b.textContent = s; b.dataset.q = s;
+      b.type = 'button'; b.className = 'cb-chip';
+      if (typeof s === 'string') { b.textContent = s; b.dataset.q = s; } else { b.textContent = s.label; b.dataset.href = s.href; b.classList.add('guide'); }
       chips.append(b);
     });
 
@@ -392,6 +420,7 @@
       m.className = 'cb-msg ' + who;
       if (who === 'me') m.textContent = html; else m.innerHTML = html;
       log.append(m);
+      if (who === 'bot' && window.lucide) window.lucide.createIcons();
       // réponses longues : afficher le début de la réponse, pas la fin
       log.scrollTop = who === 'bot' ? Math.max(0, m.offsetTop - log.offsetTop - 8) : log.scrollHeight;
     };
@@ -405,7 +434,7 @@
 
     // agrandir / réduire (mémorisé pour ce navigateur)
     const sizeBtn = panel.querySelector('.cb-size');
-    const setExpanded = (on) => {
+    const setExpanded = (on, persist = true) => {
       panel.classList.toggle('expanded', on);
       sizeBtn.setAttribute('aria-pressed', String(on));
       const label = on ? 'Réduire' : 'Agrandir';
@@ -413,7 +442,7 @@
       sizeBtn.title = label;
       sizeBtn.innerHTML = `<i data-lucide="${on ? 'minimize-2' : 'maximize-2'}" aria-hidden="true"></i>`;
       if (window.lucide) window.lucide.createIcons();
-      try { localStorage.setItem('cbExpanded', on ? '1' : '0'); } catch (_) { /* stockage indisponible */ }
+      if (persist) try { localStorage.setItem('cbExpanded', on ? '1' : '0'); } catch (_) { /* stockage indisponible */ }
     };
     let saved = false;
     try { saved = localStorage.getItem('cbExpanded') === '1'; } catch (_) { /* stockage indisponible */ }
@@ -435,7 +464,12 @@
     panel.querySelector('.cb-close').addEventListener('click', () => toggle(false));
     panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggle(false); });
     panel.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); ask(input.value); input.value = ''; });
+    // un lien vers une page (guide, panne…) : sur téléphone ou en grand, fermer l'assistant pour voir la page
+    const leave = () => { if (matchMedia('(max-width: 640px)').matches || panel.classList.contains('expanded')) toggle(false); };
     panel.addEventListener('click', (e) => {
+      const nav = e.target.closest('[data-href]');
+      if (nav) { location.hash = nav.dataset.href; return leave(); }
+      if (e.target.closest('a[href^="#/"]')) return leave();
       const t = e.target.closest('[data-q]');
       if (t) ask(t.dataset.q);
     });

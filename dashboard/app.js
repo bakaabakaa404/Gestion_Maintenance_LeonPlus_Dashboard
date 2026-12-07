@@ -611,6 +611,7 @@
     clients: { title: 'Clients', desc: 'Les hôpitaux et cliniques sous contrat, leurs services et leurs appareils.', render: pageClients },
     services: { title: 'Services', desc: 'Les services hospitaliers de chaque client et les appareils qui y sont installés.', render: pageServices },
     equipe: { title: 'Équipe', desc: 'Les membres de l’équipe et leur charge de travail.', render: pageTeam },
+    guides: { title: 'Guides de réparation', desc: 'Procédures illustrées pas à pas et diagnostic à partir de l’écran de test de la machine.', render: () => window.GMGuides.page(S.route) },
     donnees: { title: 'Données et import', desc: 'Sauvegarde, import et export Excel, paramètres de calcul.', render: pageData },
   };
 
@@ -1192,6 +1193,24 @@
     if (msg) toast(msg);
   }
 
+  // Guide de réparation correspondant à la panne saisie (module Guides, guides.js) : affiché en tête du formulaire.
+  function guideHint(api, val) {
+    const G = window.GMGuides;
+    const body = api.form.querySelector('.modal-body');
+    if (!G || !body) return;
+    let box = body.querySelector('.panne-guide');
+    const m = G.match([val.desc, val.alarm, val.cause, val.family].filter(Boolean).join(' '))[0];
+    const g = m && window.GMMedia.guides[m.id];
+    if (box && box.dataset.guide === (g ? m.id : '')) return;
+    if (!g) { if (box) box.remove(); return; }
+    if (!box) { box = document.createElement('div'); box.className = 'notice panne-guide'; body.querySelector('.form-sec').before(box); }
+    box.dataset.guide = m.id;
+    const verts = g.verify.map(G.indLabel).map(esc).join(', ');
+    box.innerHTML = `${icon('book-open-check')}<div><strong>Guide disponible :</strong> ${esc(g.title)} (${g.steps.length} étapes)<br><span class="muted">Panne résolue quand ${verts} ${g.verify.length > 1 ? 'sont verts' : 'est vert'} au test système.</span></div>` +
+      `<a class="btn" href="${G.guideHref(m.id)}" target="_blank" rel="noopener">${icon('external-link')}<span>Voir le guide</span></a>`;
+    paintIcons();
+  }
+
   function formPanne(uid, preset) {
     const p = uid ? S.data.pannes.find((x) => x.uid === uid) : null;
     const v = p
@@ -1232,6 +1251,7 @@
         ] },
       ],
       onChange(val, api, name) {
+        guideHint(api, val);
         if (name === 'axe') {
           const d = C.DIAG[val.axe];
           api.setOptions('steps', d.steps);
@@ -1629,7 +1649,7 @@
   function parseRoute() {
     const parts = location.hash.replace(/^#\/?/, '').split('/');
     const page = PAGES[parts[0]] ? parts[0] : 'apercu';
-    return { page, param: parts[1] ? decodeURIComponent(parts[1]) : null };
+    return { page, param: parts[1] ? decodeURIComponent(parts[1]) : null, sub: parts[2] ? decodeURIComponent(parts[2]) : null };
   }
 
   function update() {
@@ -1666,12 +1686,14 @@
     S.charts = [];
     for (const k of Object.keys(tables)) delete tables[k];
     const scrollY = window.scrollY;
-    const { html, mount } = page.render(S.ctx);
+    const { html, mount, title } = page.render(S.ctx);
     $('content').innerHTML = html;
-    document.title = `${page.title} · GMAO leon`;
+    document.body.dataset.page = route.page;
+    document.title = `${title || page.title} · GMAO leon`;
     $('pageTitle').textContent = page.title;
-    $('pageDesc').textContent = page.desc;
-    $('crumbs').innerHTML = `<a href="#/apercu">${icon('house')}<span class="sr-only">Accueil</span></a>${icon('chevron-right')}<span>${esc(page.title)}</span>`;
+    $('pageDesc').textContent = title ? '' : page.desc;
+    $('crumbs').innerHTML = `<a href="#/apercu">${icon('house')}<span class="sr-only">Accueil</span></a>${icon('chevron-right')}` +
+      (title ? `<a href="#/${route.page}">${esc(page.title)}</a>${icon('chevron-right')}<span>${esc(title)}</span>` : `<span>${esc(page.title)}</span>`);
     document.querySelectorAll('#sideNav a').forEach((a) => (a.dataset.page === route.page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
     paintIcons();
     mount();
