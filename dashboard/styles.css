@@ -694,7 +694,37 @@ td.mid { min-width: 190px; }
 .cb-form { display: flex; gap: 8px; padding: 10px 12px 12px; }
 .cb-form input { flex: 1; min-width: 0; min-height: 38px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
 .cb-form input:focus { outline: 2px solid var(--focus); outline-offset: 0; border-color: transparent; }
-@media (max-width: 560px) { .cb-fab { right: 16px; bottom: 16px; } .cb-panel { right: 16px; bottom: 16px; } }
+.cb-head .icon-btn { padding: 0; width: 36px; min-height: 36px; flex: none; }
+.cb-head .cb-size { margin-left: auto; }
+.cb-msg img { display: block; max-width: 100%; height: auto; border-radius: var(--radius-sm); margin: 6px 0; }
+/* panneau agrandi : plus de place pour les guides pas à pas et les images */
+@media (prefers-reduced-motion: no-preference) { .cb-panel { transition: width .2s ease, height .2s ease; } }
+.cb-panel.expanded { width: min(880px, calc(100vw - 48px)); height: calc(100dvh - 48px); }
+.cb-panel.expanded .cb-log { padding: 20px 24px; }
+.cb-panel.expanded .cb-msg { max-width: min(92%, 760px); font-size: 14.5px; line-height: 1.6; }
+.cb-panel.expanded .cb-msg li { margin: 4px 0; }
+.cb-panel.expanded .cb-chips { flex-wrap: wrap; overflow-x: visible; }
+/* mobile : l'assistant occupe tout l'écran */
+@media (max-width: 640px) {
+  .cb-fab { right: 16px; bottom: 16px; }
+  .cb-panel, .cb-panel.expanded { inset: 0; width: 100%; height: 100vh; height: 100dvh; border: 0; border-radius: 0; box-shadow: none; transition: none; }
+  .cb-head { padding-top: max(12px, env(safe-area-inset-top)); }
+  .cb-form { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .cb-form input { font-size: 16px; } /* évite le zoom auto d'iOS au focus */
+  .cb-head .cb-size { display: none; }
+  .cb-head .cb-close { margin-left: auto; }
+  .cb-msg { max-width: 92%; }
+  /* suggestions : une seule ligne défilante au doigt */
+  .cb-chips, .cb-panel.expanded .cb-chips { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .cb-chips::-webkit-scrollbar { display: none; }
+  .cb-chip { scroll-snap-align: start; }
+  html.cb-open, html.cb-open body { overflow: hidden; }
+  /* la barre du haut défile avec la page au lieu de rester figée */
+  .topbar { position: static; backdrop-filter: none; } /* backdrop-filter piègerait le bouton fixe ci-dessous */
+  /* bouton menu flottant : la barre latérale reste accessible partout sur la page */
+  .icon-btn.menu-btn { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 12px; z-index: 22; margin: 0; width: 40px; min-height: 40px; padding: 0; background: var(--surface); box-shadow: var(--shadow-md); }
+  .topbar-row { padding-left: 40px; }
+}
 @media print { .cb-fab, .cb-panel { display: none !important; } }
 .cb-alert { margin: 4px 0 8px; padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid; font-size: 13px; }
 .cb-alert ul { margin: 4px 0 0; }

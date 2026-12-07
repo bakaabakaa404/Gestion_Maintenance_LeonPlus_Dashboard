@@ -365,6 +365,7 @@
       <header class="cb-head">
         <div class="cb-head-ic"><i data-lucide="bot" aria-hidden="true"></i></div>
         <div><strong>Assistant pannes</strong><span>Leon plus · réponses hors ligne</span></div>
+        <button type="button" class="icon-btn cb-size" aria-label="Agrandir l’assistant" aria-pressed="false" title="Agrandir"><i data-lucide="maximize-2" aria-hidden="true"></i></button>
         <button type="button" class="icon-btn cb-close" aria-label="Fermer l’assistant"><i data-lucide="x" aria-hidden="true"></i></button>
       </header>
       <div class="cb-log" role="log" aria-live="polite"></div>
@@ -402,8 +403,26 @@
       add('bot', answer(text));
     };
 
+    // agrandir / réduire (mémorisé pour ce navigateur)
+    const sizeBtn = panel.querySelector('.cb-size');
+    const setExpanded = (on) => {
+      panel.classList.toggle('expanded', on);
+      sizeBtn.setAttribute('aria-pressed', String(on));
+      const label = on ? 'Réduire' : 'Agrandir';
+      sizeBtn.setAttribute('aria-label', `${label} l’assistant`);
+      sizeBtn.title = label;
+      sizeBtn.innerHTML = `<i data-lucide="${on ? 'minimize-2' : 'maximize-2'}" aria-hidden="true"></i>`;
+      if (window.lucide) window.lucide.createIcons();
+      try { localStorage.setItem('cbExpanded', on ? '1' : '0'); } catch (_) { /* stockage indisponible */ }
+    };
+    let saved = false;
+    try { saved = localStorage.getItem('cbExpanded') === '1'; } catch (_) { /* stockage indisponible */ }
+    setExpanded(saved);
+    sizeBtn.addEventListener('click', () => setExpanded(!panel.classList.contains('expanded')));
+
     const toggle = (open) => {
       panel.hidden = !open;
+      document.documentElement.classList.toggle('cb-open', open);
       fab.setAttribute('aria-expanded', String(open));
       fab.classList.toggle('open', open);
       if (open) {
