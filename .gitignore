@@ -1,1 +1,6 @@
 ressources/
+.agents/
+.claude/
+.git/
+.mcp.json/
+skills-lock.json
